@@ -261,6 +261,7 @@ data class GymLocationEntity(
     indices = [
         Index(value = ["localDate"], name = "index_attendance_local_date"),
         Index(value = ["idempotencyKey"], name = "index_attendance_idempotency_key", unique = true),
+        Index(value = ["gymLocationId"], name = "index_attendance_gym_location_id"),
     ],
 )
 data class AttendanceEventEntity(

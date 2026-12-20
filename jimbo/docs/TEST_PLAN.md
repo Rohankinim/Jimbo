@@ -1,9 +1,11 @@
 # JIMBO test plan
 
-## Commands
-- Unit tests: `gradle :app:testDebugUnitTest`
-- Instrumented tests (emulator/device required): `gradle :app:connectedDebugAndroidTest`
-- Debug APK: `gradle :app:assembleDebug`
+## Commands (from the `jimbo/` folder)
+- Unit tests: `./gradlew :app:testDebugUnitTest`
+- Instrumented tests (emulator/device required): `./gradlew :app:connectedDebugAndroidTest`
+- Debug APK: `./gradlew :app:assembleDebug`
+
+Verified locally with Gradle 8.9 + JDK 17 + SDK 35: `assembleDebug` succeeded and `testDebugUnitTest` reported 6 tests, 0 failures.
 
 The GitHub Actions workflow `Build debug APK` runs unit tests and assembles the APK on every push.
 

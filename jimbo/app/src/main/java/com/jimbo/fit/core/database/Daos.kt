@@ -51,8 +51,8 @@ interface WorkoutPlanDao {
         exercises: List<PlannedExerciseEntity>,
     ) {
         insertPlan(plan)
-        days.forEach(::insertDay)
-        exercises.forEach(::insertPlannedExercise)
+        days.forEach { insertDay(it) }
+        exercises.forEach { insertPlannedExercise(it) }
     }
 
     @Transaction
@@ -64,8 +64,8 @@ interface WorkoutPlanDao {
     ) {
         if (oldPlan != null) deletePlan(oldPlan)
         insertPlan(newPlan)
-        days.forEach(::insertDay)
-        exercises.forEach(::insertPlannedExercise)
+        days.forEach { insertDay(it) }
+        exercises.forEach { insertPlannedExercise(it) }
     }
 }
 
@@ -98,7 +98,7 @@ interface ExerciseDao {
     @Transaction
     suspend fun replaceExerciseMuscles(exerciseId: String, mappings: List<ExerciseMuscleEntity>) {
         deleteMusclesForExercise(exerciseId)
-        mappings.forEach(::insertExerciseMuscle)
+        mappings.forEach { insertExerciseMuscle(it) }
     }
 }
 
@@ -150,8 +150,8 @@ interface WorkoutSessionDao {
         sets: List<WorkoutSetEntity>,
     ) {
         insertSession(session)
-        exercises.forEach(::insertSessionExercise)
-        sets.forEach(::insertSet)
+        exercises.forEach { insertSessionExercise(it) }
+        sets.forEach { insertSet(it) }
     }
 }
 
