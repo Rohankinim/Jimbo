@@ -96,6 +96,8 @@ object PlanImportValidator {
                     repMin = repMin,
                     repMax = repMax,
                     targetWeightLb = targetWeight,
+                    targetDurationSeconds = exercise.targetDurationSeconds,
+                    targetDistanceMeters = exercise.targetDistanceMeters,
                     notes = exercise.notes?.takeIf { it.isNotBlank() },
                     isOptional = false,
                 )

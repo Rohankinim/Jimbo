@@ -29,6 +29,8 @@ data class PlanImportExerciseDto(
     val sets: Int? = null,
     val repRange: PlanImportRepRangeDto? = null,
     val targetWeightLb: Double? = null,
+    val targetDurationSeconds: Int? = null,
+    val targetDistanceMeters: Double? = null,
     val notes: String? = null,
 )
 

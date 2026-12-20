@@ -78,6 +78,8 @@ data class PlannedExerciseEntity(
     val repMin: Int?,
     val repMax: Int?,
     val targetWeightLb: Double?,
+    val targetDurationSeconds: Int?,     // NEW
+    val targetDistanceMeters: Double?,    // NEW
     val notes: String?,
     val isOptional: Boolean = false,
 )
@@ -286,4 +288,18 @@ data class ImportHistoryEntity(
     val originalJson: String?,
     val status: String,
     val errorMessage: String?,
+)
+
+@Entity(
+    tableName = "monthly_progress",
+    indices = [
+        Index(value = ["muscleId", "yearMonth"], name = "index_monthly_progress_muscle_month", unique = true),
+    ],
+)
+data class MonthlyProgressEntity(
+    @PrimaryKey(autoGenerate = true) val progressId: Long = 0,
+    val muscleId: String,
+    val yearMonth: String, // format: "yyyy-MM"
+    val maxWeightLb: Double,
+    val updatedAt: Long,
 )

@@ -20,6 +20,7 @@ import androidx.room.RoomDatabase
         GymLocationEntity::class,
         AttendanceEventEntity::class,
         ImportHistoryEntity::class,
+        MonthlyProgressEntity::class,
     ],
     version = JIMBO_DATABASE_VERSION,
     exportSchema = true,
@@ -31,6 +32,7 @@ abstract class JimboDatabase : RoomDatabase() {
     abstract fun bodyDao(): BodyDao
     abstract fun attendanceDao(): AttendanceDao
     abstract fun importHistoryDao(): ImportHistoryDao
+    abstract fun monthlyProgressDao(): MonthlyProgressDao
 
     companion object {
         const val DATABASE_NAME = "jimbo.db"

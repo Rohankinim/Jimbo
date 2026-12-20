@@ -213,6 +213,20 @@ interface AttendanceDao {
 
     @Delete
     suspend fun deleteGymLocation(location: GymLocationEntity)
+    @Query("DELETE FROM workout_sessions WHERE startAt < :threshold")
+    suspend fun deleteSessionsOlderThan(threshold: Long)
+}
+
+@Dao
+interface MonthlyProgressDao {
+    @Query("SELECT * FROM monthly_progress WHERE muscleId = :muscleId AND yearMonth = :yearMonth")
+    suspend fun getProgress(muscleId: String, yearMonth: String): MonthlyProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(progress: MonthlyProgressEntity)
+
+    @Query("SELECT MAX(maxWeightLb) FROM monthly_progress WHERE muscleId = :muscleId")
+    suspend fun getAllTimeMax(muscleId: String): Double?
 }
 
 @Dao

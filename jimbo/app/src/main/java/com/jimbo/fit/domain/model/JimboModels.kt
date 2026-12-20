@@ -37,6 +37,8 @@ data class PlannedExercise(
     val repMin: Int?,
     val repMax: Int?,
     val targetWeightLb: Double?,
+    val targetDurationSeconds: Int?,     // NEW
+    val targetDistanceMeters: Double?,    // NEW
     val notes: String?,
     val isOptional: Boolean,
 )

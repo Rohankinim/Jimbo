@@ -70,6 +70,8 @@ fun PlannedExerciseEntity.toDomain() = PlannedExercise(
     repMin = repMin,
     repMax = repMax,
     targetWeightLb = targetWeightLb,
+    targetDurationSeconds = targetDurationSeconds,
+    targetDistanceMeters = targetDistanceMeters,
     notes = notes,
     isOptional = isOptional,
 )
@@ -84,6 +86,8 @@ fun PlannedExercise.toEntity() = PlannedExerciseEntity(
     repMin = repMin,
     repMax = repMax,
     targetWeightLb = targetWeightLb,
+    targetDurationSeconds = targetDurationSeconds,
+    targetDistanceMeters = targetDistanceMeters,
     notes = notes,
     isOptional = isOptional,
 )

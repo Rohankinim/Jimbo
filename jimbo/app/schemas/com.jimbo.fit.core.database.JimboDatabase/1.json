@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "0683946d9d2019e3dede711606d64ab1",
+    "identityHash": "855d0bc9092ca5b2bc65e44c5337bf7e",
     "entities": [
       {
         "tableName": "workout_plans",
@@ -116,7 +116,7 @@
       },
       {
         "tableName": "planned_exercises",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`plannedExerciseId` TEXT NOT NULL, `dayId` TEXT NOT NULL, `exerciseId` TEXT, `nameSnapshot` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `targetSets` INTEGER NOT NULL, `repMin` INTEGER, `repMax` INTEGER, `targetWeightLb` REAL, `notes` TEXT, `isOptional` INTEGER NOT NULL, PRIMARY KEY(`plannedExerciseId`), FOREIGN KEY(`dayId`) REFERENCES `workout_days`(`dayId`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`exerciseId`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`plannedExerciseId` TEXT NOT NULL, `dayId` TEXT NOT NULL, `exerciseId` TEXT, `nameSnapshot` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `targetSets` INTEGER NOT NULL, `repMin` INTEGER, `repMax` INTEGER, `targetWeightLb` REAL, `targetDurationSeconds` INTEGER, `targetDistanceMeters` REAL, `notes` TEXT, `isOptional` INTEGER NOT NULL, PRIMARY KEY(`plannedExerciseId`), FOREIGN KEY(`dayId`) REFERENCES `workout_days`(`dayId`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`exerciseId`) ON UPDATE NO ACTION ON DELETE SET NULL )",
         "fields": [
           {
             "fieldPath": "plannedExerciseId",
@@ -169,6 +169,18 @@
           {
             "fieldPath": "targetWeightLb",
             "columnName": "targetWeightLb",
+            "affinity": "REAL",
+            "notNull": false
+          },
+          {
+            "fieldPath": "targetDurationSeconds",
+            "columnName": "targetDurationSeconds",
+            "affinity": "INTEGER",
+            "notNull": false
+          },
+          {
+            "fieldPath": "targetDistanceMeters",
+            "columnName": "targetDistanceMeters",
             "affinity": "REAL",
             "notNull": false
           },
@@ -1053,12 +1065,67 @@
         },
         "indices": [],
         "foreignKeys": []
+      },
+      {
+        "tableName": "monthly_progress",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`progressId` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `muscleId` TEXT NOT NULL, `yearMonth` TEXT NOT NULL, `maxWeightLb` REAL NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "progressId",
+            "columnName": "progressId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "muscleId",
+            "columnName": "muscleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearMonth",
+            "columnName": "yearMonth",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxWeightLb",
+            "columnName": "maxWeightLb",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "progressId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_monthly_progress_muscle_month",
+            "unique": true,
+            "columnNames": [
+              "muscleId",
+              "yearMonth"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_monthly_progress_muscle_month` ON `${TABLE_NAME}` (`muscleId`, `yearMonth`)"
+          }
+        ],
+        "foreignKeys": []
       }
     ],
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0683946d9d2019e3dede711606d64ab1')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '855d0bc9092ca5b2bc65e44c5337bf7e')"
     ]
   }
 }
