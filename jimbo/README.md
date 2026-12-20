@@ -2,7 +2,7 @@
 
 Private, offline-first Android gym tracker. Native Kotlin + Jetpack Compose. No accounts, no network permission, no analytics.
 
-**Status:** Phase 0 complete (project shell). See `docs/DECISIONS.md`.
+**Status:** Phase 0 complete; Phase 1 (Room schema, domain models, repositories) implemented but not yet compiled locally. See `docs/DECISIONS.md` and `docs/DATA_MODEL.md`.
 
 ## Requirements
 - Android Studio (current stable) with its bundled JDK 17+
@@ -19,7 +19,7 @@ Private, offline-first Android gym tracker. Native Kotlin + Jetpack Compose. No 
 - Instrumented (device/emulator): `./gradlew connectedDebugAndroidTest`
 
 ## Not yet verified
-Nothing has been compiled: the authoring sandbox had no Android SDK or internet.
+Nothing has been compiled locally: this machine has JDK 17 but no Android SDK, no system Gradle, and no `gradle-wrapper.jar`. Push to GitHub to let the `Build debug APK` workflow compile and run unit tests. Phase 1 persistence tests are instrumented tests and require an emulator/device.
 
 ## Build an APK without Android Studio (GitHub Actions)
 1. Create a free GitHub account and a new **private** repository.

@@ -1,9 +1,15 @@
 package com.jimbo.fit.app
 
 import android.app.Application
+import com.jimbo.fit.di.AppContainer
 
-/**
- * Application entry point. Phase 1 will create the manual DI container
- * (database + repositories) here.
- */
-class JimboApp : Application()
+/** Application entry point and owner of the manual DI container. */
+class JimboApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}
