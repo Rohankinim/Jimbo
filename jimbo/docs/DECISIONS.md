@@ -13,3 +13,9 @@ Assumptions made where the spec left room. Change here first, then in code.
 | D-007 | Theme is dark-only. | Spec 4.1 sets dark as default; light theme is not a v1 requirement. |
 | D-008 | Phase 0 tab screens are labelled empty states, not mock data. | No fabricated stats. Real content arrives in later phases. |
 | D-009 | Room, DataStore and serialization are declared in the version catalog but not applied until Phase 1. | Keeps Phase 0 minimal and easier to debug if a sync issue occurs. |
+| D-010 | Phase 1 ships Room schema version 1 with explicit migrations only; destructive migration is never enabled. | Workout history, body records and attendance must survive upgrades. Initial schema needs no migration, but every future change must add a tested `Migration` in `core/database/Migrations.kt`. |
+| D-011 | Lifting weights are stored as `Double` pounds in `workout_sets`; body weight as kilograms; measurements as centimetres. | Matches the spec's v1 input/display units without inventing a conversion layer. A future unit preference must convert only at the input/display boundary. |
+| D-012 | Enum-like fields are stored as uppercase strings and mapped with safe fallbacks in `EntityMappers`. | Keeps Room queries readable and prevents an unknown legacy value from crashing the app. |
+| D-013 | Local dates are ISO `yyyy-MM-dd` strings; instants are UTC epoch milliseconds. | Date-bound rules (attendance, weight logs) must not shift with device time zone or DST. |
+| D-014 | Build verification currently relies on the GitHub Actions workflow: JDK 17 is present locally, but no Android SDK, no system Gradle, and no `gradle-wrapper.jar`. | The authoring machine cannot compile Android locally; this is recorded rather than claiming an APK was built. |
+| D-015 | Attendance rows carry a nullable unique `idempotencyKey` so geofence callbacks can be deduplicated. | Prevents duplicate check-ins from inflating streaks once geofencing is added in Phase 7. |
