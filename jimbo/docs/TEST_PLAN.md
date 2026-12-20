@@ -15,7 +15,13 @@ The GitHub Actions workflow `Build debug APK` runs unit tests and assembles the 
 - Duplicate attendance `idempotencyKey` is rejected.
 - Body-weight insert/read by local date.
 
+## Phase 2 coverage (`PlanImportValidatorTest`)
+- Valid fixture produces a preview with preserved order.
+- Duplicate exercise IDs are rejected with a field path.
+- Invalid rep ranges (`min > max`) are rejected.
+- Unsupported schema versions are rejected.
+
 ## Planned later coverage
-- Pure domain tests: streak, weekly attendance, PR/e1RM, unit rounding, plan validation.
+- Pure domain tests: streak, weekly attendance, PR/e1RM, unit rounding.
 - Database tests: migrations, transaction rollback, FK behaviour for every entity.
 - UI tests: first launch, import, start/edit/finish workout, body weight, attendance, backup round trip.

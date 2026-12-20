@@ -18,6 +18,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.jimbo.fit.core.design.JimboColors
+import com.jimbo.fit.data.importer.PlanEditorScreen
+import com.jimbo.fit.data.importer.PlanImportScreen
 import com.jimbo.fit.feature.body.BodyScreen
 import com.jimbo.fit.feature.home.HomeScreen
 import com.jimbo.fit.feature.progress.ProgressScreen
@@ -64,7 +66,21 @@ fun JimboRoot() {
             modifier = Modifier.padding(padding),
         ) {
             composable(Destination.Home.route) { HomeScreen() }
-            composable(Destination.Workouts.route) { WorkoutsScreen() }
+            composable(Destination.Workouts.route) {
+                WorkoutsScreen(
+                    onImportPlan = { navController.navigate(AppRoute.PlanImport) },
+                    onOpenPlan = { planId -> navController.navigate(AppRoute.planDetail(planId)) },
+                )
+            }
+            composable(AppRoute.PlanImport) {
+                PlanImportScreen(onBack = { navController.popBackStack() })
+            }
+            composable(AppRoute.PlanDetailPattern) { entry ->
+                PlanEditorScreen(
+                    planId = entry.arguments?.getString("planId").orEmpty(),
+                    onBack = { navController.popBackStack() },
+                )
+            }
             composable(Destination.Progress.route) { ProgressScreen() }
             composable(Destination.Body.route) { BodyScreen() }
         }

@@ -6,6 +6,7 @@ Phase 1 establishes the local-data spine. UI features are layered on top in late
 app/            Application + Activity + navigation shell
 core/database/  Room entities, DAOs, database, migrations
 data/local/     Entity <-> domain mappers
+data/importer/  Versioned plan JSON DTOs, validation, preview, sample fixture
 data/repository/ JimboRepository interface + DefaultJimboRepository
 domain/model/   UI-independent domain types and enums
 di/             AppContainer (manual DI, decision D-005)

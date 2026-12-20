@@ -20,6 +20,12 @@ interface JimboRepository {
     fun observePlans(): Flow<List<WorkoutPlan>>
     suspend fun getPlan(planId: String): WorkoutPlan?
     suspend fun savePlanGraph(plan: WorkoutPlan, days: List<WorkoutDay>, exercises: List<PlannedExercise>)
+    suspend fun replacePlanGraph(
+        oldPlan: WorkoutPlan?,
+        newPlan: WorkoutPlan,
+        days: List<WorkoutDay>,
+        exercises: List<PlannedExercise>,
+    )
     suspend fun updatePlan(plan: WorkoutPlan)
     suspend fun deletePlan(plan: WorkoutPlan)
     fun observeDays(planId: String): Flow<List<WorkoutDay>>

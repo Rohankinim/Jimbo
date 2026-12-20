@@ -54,6 +54,19 @@ interface WorkoutPlanDao {
         days.forEach(::insertDay)
         exercises.forEach(::insertPlannedExercise)
     }
+
+    @Transaction
+    suspend fun replacePlanGraph(
+        oldPlan: WorkoutPlanEntity?,
+        newPlan: WorkoutPlanEntity,
+        days: List<WorkoutDayEntity>,
+        exercises: List<PlannedExerciseEntity>,
+    ) {
+        if (oldPlan != null) deletePlan(oldPlan)
+        insertPlan(newPlan)
+        days.forEach(::insertDay)
+        exercises.forEach(::insertPlannedExercise)
+    }
 }
 
 @Dao

@@ -2,7 +2,7 @@
 
 Private, offline-first Android gym tracker. Native Kotlin + Jetpack Compose. No accounts, no network permission, no analytics.
 
-**Status:** Phase 0 complete; Phase 1 (Room schema, domain models, repositories) implemented but not yet compiled locally. See `docs/DECISIONS.md` and `docs/DATA_MODEL.md`.
+**Status:** Phase 0–2 source implemented: app shell, Room/domain foundation, and workout-plan import/validation/editing. Not yet compiled locally — see build note below. See `docs/DECISIONS.md` and `docs/DATA_MODEL.md`.
 
 ## Requirements
 - Android Studio (current stable) with its bundled JDK 17+

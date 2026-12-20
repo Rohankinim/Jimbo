@@ -44,6 +44,18 @@ class DefaultJimboRepository(
         exercises: List<PlannedExercise>,
     ) = plans.insertPlanGraph(plan.toEntity(), days.map { it.toEntity() }, exercises.map { it.toEntity() })
 
+    override suspend fun replacePlanGraph(
+        oldPlan: WorkoutPlan?,
+        newPlan: WorkoutPlan,
+        days: List<WorkoutDay>,
+        exercises: List<PlannedExercise>,
+    ) = plans.replacePlanGraph(
+        oldPlan?.toEntity(),
+        newPlan.toEntity(),
+        days.map { it.toEntity() },
+        exercises.map { it.toEntity() },
+    )
+
     override suspend fun updatePlan(plan: WorkoutPlan) = plans.updatePlan(plan.toEntity())
 
     override suspend fun deletePlan(plan: WorkoutPlan) = plans.deletePlan(plan.toEntity())
