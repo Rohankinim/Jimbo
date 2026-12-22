@@ -10,6 +10,7 @@ import com.jimbo.fit.domain.model.GymLocation
 import com.jimbo.fit.domain.model.ImportHistory
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.SessionExercise
+import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
 import com.jimbo.fit.domain.model.WorkoutSession
@@ -90,6 +91,7 @@ private class FakeRepository : JimboRepository {
     override suspend fun updatePlan(plan: WorkoutPlan) = unsupported()
     override suspend fun deletePlan(plan: WorkoutPlan) = unsupported()
     override fun observeDays(planId: String): Flow<List<WorkoutDay>> = unsupported()
+    override suspend fun getDays(planId: String): List<WorkoutDay> = unsupported()
     override fun observePlannedExercises(dayId: String): Flow<List<PlannedExercise>> = unsupported()
     override suspend fun getPlannedExercises(dayId: String): List<PlannedExercise> = unsupported()
     override suspend fun updatePlannedExercise(exercise: PlannedExercise) = unsupported()
@@ -102,11 +104,19 @@ private class FakeRepository : JimboRepository {
     override fun observeExerciseMuscles(exerciseId: String): Flow<List<ExerciseMuscle>> = unsupported()
     override suspend fun replaceExerciseMuscles(exerciseId: String, mappings: List<ExerciseMuscle>) = unsupported()
     override fun observeActiveSession(): Flow<WorkoutSession?> = unsupported()
+    override suspend fun getActiveSession(): WorkoutSession? = unsupported()
     override fun observeSessions(): Flow<List<WorkoutSession>> = unsupported()
+    override fun observeCompletedSessions(): Flow<List<WorkoutSession>> = unsupported()
     override suspend fun getSession(sessionId: String): WorkoutSession? = unsupported()
     override suspend fun createSession(session: WorkoutSession, exercises: List<SessionExercise>, sets: List<WorkoutSet>) = unsupported()
+    override suspend fun startExerciseLogSession(session: WorkoutSession, muscleGroups: List<SessionMuscleGroup>, exercises: List<SessionExercise>) = unsupported()
+    override suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession? = unsupported()
+    override suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession? = unsupported()
     override suspend fun updateSession(session: WorkoutSession) = unsupported()
     override fun observeSessionExercises(sessionId: String): Flow<List<SessionExercise>> = unsupported()
+    override suspend fun getSessionExercises(sessionId: String): List<SessionExercise> = unsupported()
+    override fun observeSessionMuscleGroups(sessionId: String): Flow<List<SessionMuscleGroup>> = unsupported()
+    override suspend fun getSessionMuscleGroups(sessionId: String): List<SessionMuscleGroup> = unsupported()
     override suspend fun saveSessionExercise(exercise: SessionExercise) = unsupported()
     override suspend fun updateSessionExercise(exercise: SessionExercise) = unsupported()
     override suspend fun deleteSessionExercise(exercise: SessionExercise) = unsupported()

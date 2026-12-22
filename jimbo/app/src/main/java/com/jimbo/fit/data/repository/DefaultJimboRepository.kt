@@ -17,6 +17,7 @@ import com.jimbo.fit.domain.model.GymLocation
 import com.jimbo.fit.domain.model.ImportHistory
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.SessionExercise
+import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
 import com.jimbo.fit.domain.model.WorkoutSession
@@ -71,6 +72,9 @@ class DefaultJimboRepository(
     override fun observeDays(planId: String): Flow<List<WorkoutDay>> =
         plans.observeDays(planId).map { list -> list.map { it.toDomain() } }
 
+    override suspend fun getDays(planId: String): List<WorkoutDay> =
+        plans.getDays(planId).map { it.toDomain() }
+
     override fun observePlannedExercises(dayId: String): Flow<List<PlannedExercise>> =
         plans.observePlannedExercises(dayId).map { list -> list.map { it.toDomain() } }
 
@@ -104,8 +108,14 @@ class DefaultJimboRepository(
     override fun observeActiveSession(): Flow<WorkoutSession?> =
         sessions.observeActiveSession().map { it?.toDomain() }
 
+    override suspend fun getActiveSession(): WorkoutSession? =
+        sessions.getActiveSession()?.toDomain()
+
     override fun observeSessions(): Flow<List<WorkoutSession>> =
         sessions.observeSessions().map { list -> list.map { it.toDomain() } }
+
+    override fun observeCompletedSessions(): Flow<List<WorkoutSession>> =
+        sessions.observeCompletedSessions().map { list -> list.map { it.toDomain() } }
 
     override suspend fun getSession(sessionId: String): WorkoutSession? =
         sessions.getSession(sessionId)?.toDomain()
@@ -116,10 +126,35 @@ class DefaultJimboRepository(
         sets: List<WorkoutSet>,
     ) = sessions.createSession(session.toEntity(), exercises.map { it.toEntity() }, sets.map { it.toEntity() })
 
+    override suspend fun startExerciseLogSession(
+        session: WorkoutSession,
+        muscleGroups: List<SessionMuscleGroup>,
+        exercises: List<SessionExercise>,
+    ) = sessions.startExerciseLogSession(
+        session.toEntity(),
+        muscleGroups.map { it.toEntity() },
+        exercises.map { it.toEntity() },
+    )
+
+    override suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession? =
+        sessions.finishSession(sessionId, completedAt)?.toDomain()
+
+    override suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession? =
+        sessions.cancelSession(sessionId, cancelledAt)?.toDomain()
+
     override suspend fun updateSession(session: WorkoutSession) = sessions.updateSession(session.toEntity())
 
     override fun observeSessionExercises(sessionId: String): Flow<List<SessionExercise>> =
         sessions.observeSessionExercises(sessionId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getSessionExercises(sessionId: String): List<SessionExercise> =
+        sessions.getSessionExercises(sessionId).map { it.toDomain() }
+
+    override fun observeSessionMuscleGroups(sessionId: String): Flow<List<SessionMuscleGroup>> =
+        sessions.observeSessionMuscleGroups(sessionId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getSessionMuscleGroups(sessionId: String): List<SessionMuscleGroup> =
+        sessions.getSessionMuscleGroups(sessionId).map { it.toDomain() }
 
     override suspend fun saveSessionExercise(exercise: SessionExercise) =
         sessions.insertSessionExercise(exercise.toEntity())

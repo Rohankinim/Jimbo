@@ -13,6 +13,7 @@ import androidx.room.RoomDatabase
         ExerciseEntity::class,
         ExerciseMuscleEntity::class,
         WorkoutSessionEntity::class,
+        SessionMuscleGroupEntity::class,
         SessionExerciseEntity::class,
         WorkoutSetEntity::class,
         BodyWeightEntryEntity::class,

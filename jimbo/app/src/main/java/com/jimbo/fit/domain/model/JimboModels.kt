@@ -3,7 +3,18 @@ package com.jimbo.fit.domain.model
 /** Stable domain vocabulary. Store these as strings in Room; map at the boundary. */
 enum class ExerciseType { WEIGHTED, BODYWEIGHT, ASSISTED, TIMED, DISTANCE, OTHER }
 
-enum class SessionStatus { ACTIVE, COMPLETED, DISCARDED }
+enum class SessionStatus { ACTIVE, IN_PROGRESS, COMPLETED, DISCARDED, CANCELLED }
+
+/** Exercise-level performance categories used during Phase 3 workout logging. */
+enum class PerformanceCategory(
+    val label: String,
+    val targetRepsMin: Int,
+    val targetRepsMax: Int,
+) {
+    NORMAL("Normal", 10, 10),
+    HEAVY("Heavy", 6, 6),
+    MAX_PR("Max PR", 2, 3),
+}
 
 enum class AttendanceSource { MANUAL, GEOFENCE }
 
@@ -72,10 +83,24 @@ data class WorkoutSession(
     val notes: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    val workoutDate: String = "",
 ) {
     val durationMs: Long?
         get() = endAt?.minus(startAt)
+
+    /** Read-only aliases matching the Phase 3 domain vocabulary; stored columns stay unchanged. */
+    val startedAt: Long get() = startAt
+    val completedAt: Long? get() = endAt
+    val sessionNotes: String? get() = notes
 }
+
+data class SessionMuscleGroup(
+    val id: String,
+    val sessionId: String,
+    val sourceDayId: String?,
+    val muscleGroupName: String,
+    val displayOrder: Int,
+)
 
 data class SessionExercise(
     val sessionExerciseId: String,
@@ -85,7 +110,23 @@ data class SessionExercise(
     val exerciseType: ExerciseType,
     val sortOrder: Int,
     val notes: String?,
-)
+    val plannedExerciseId: String? = null,
+    val sourceDayId: String? = null,
+    val muscleGroupName: String? = null,
+    val sets: Int = 3,
+    val performanceCategory: PerformanceCategory = PerformanceCategory.NORMAL,
+    val targetRepsMin: Int? = null,
+    val targetRepsMax: Int? = null,
+    val actualReps: Int? = null,
+    val weightLb: Double? = null,
+    val isCompleted: Boolean = false,
+    val isSkipped: Boolean = false,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+) {
+    /** Display order maps to the existing sortOrder column. */
+    val displayOrder: Int get() = sortOrder
+}
 
 data class WorkoutSet(
     val setId: String,

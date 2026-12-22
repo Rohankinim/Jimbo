@@ -137,6 +137,7 @@ data class ExerciseMuscleEntity(
         Index(value = ["dayId"], name = "index_workout_sessions_day_id"),
         Index(value = ["status"], name = "index_workout_sessions_status"),
         Index(value = ["startAt"], name = "index_workout_sessions_start_at"),
+        Index(value = ["status", "workoutDate"], name = "index_workout_sessions_status_date"),
     ],
 )
 data class WorkoutSessionEntity(
@@ -150,6 +151,7 @@ data class WorkoutSessionEntity(
     val notes: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    @ColumnInfo(defaultValue = "") val workoutDate: String = "",
 )
 
 @Entity(
@@ -171,6 +173,7 @@ data class WorkoutSessionEntity(
     indices = [
         Index(value = ["sessionId"], name = "index_session_exercises_session_id"),
         Index(value = ["exerciseId"], name = "index_session_exercises_exercise_id"),
+        Index(value = ["sessionId", "sortOrder"], name = "index_session_exercises_session_order"),
     ],
 )
 data class SessionExerciseEntity(
@@ -181,6 +184,39 @@ data class SessionExerciseEntity(
     val exerciseType: String,
     val sortOrder: Int,
     val notes: String?,
+    val plannedExerciseId: String? = null,
+    val sourceDayId: String? = null,
+    val muscleGroupName: String? = null,
+    @ColumnInfo(defaultValue = "3") val sets: Int = 3,
+    @ColumnInfo(defaultValue = "NORMAL") val performanceCategory: String = "NORMAL",
+    val targetRepsMin: Int? = null,
+    val targetRepsMax: Int? = null,
+    val actualReps: Int? = null,
+    val weightLb: Double? = null,
+    @ColumnInfo(defaultValue = "0") val isCompleted: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val isSkipped: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val createdAt: Long = 0,
+    @ColumnInfo(defaultValue = "0") val updatedAt: Long = 0,
+)
+
+@Entity(
+    tableName = "session_muscle_groups",
+    foreignKeys = [
+        ForeignKey(
+            entity = WorkoutSessionEntity::class,
+            parentColumns = ["sessionId"],
+            childColumns = ["sessionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["sessionId"], name = "index_session_muscle_groups_session_id")],
+)
+data class SessionMuscleGroupEntity(
+    @PrimaryKey val id: String,
+    val sessionId: String,
+    val sourceDayId: String? = null,
+    val muscleGroupName: String,
+    val displayOrder: Int,
 )
 
 @Entity(

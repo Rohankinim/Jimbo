@@ -9,6 +9,7 @@ import com.jimbo.fit.core.database.GymLocationEntity
 import com.jimbo.fit.core.database.ImportHistoryEntity
 import com.jimbo.fit.core.database.PlannedExerciseEntity
 import com.jimbo.fit.core.database.SessionExerciseEntity
+import com.jimbo.fit.core.database.SessionMuscleGroupEntity
 import com.jimbo.fit.core.database.WorkoutDayEntity
 import com.jimbo.fit.core.database.WorkoutPlanEntity
 import com.jimbo.fit.core.database.WorkoutSessionEntity
@@ -24,8 +25,10 @@ import com.jimbo.fit.domain.model.GymLocation
 import com.jimbo.fit.domain.model.ImportHistory
 import com.jimbo.fit.domain.model.MeasurementSide
 import com.jimbo.fit.domain.model.MuscleRole
+import com.jimbo.fit.domain.model.PerformanceCategory
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.SessionExercise
+import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.SessionStatus
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
@@ -139,6 +142,7 @@ fun WorkoutSessionEntity.toDomain() = WorkoutSession(
     notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    workoutDate = workoutDate,
 )
 
 fun WorkoutSession.toEntity() = WorkoutSessionEntity(
@@ -152,6 +156,23 @@ fun WorkoutSession.toEntity() = WorkoutSessionEntity(
     notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    workoutDate = workoutDate,
+)
+
+fun SessionMuscleGroupEntity.toDomain() = SessionMuscleGroup(
+    id = id,
+    sessionId = sessionId,
+    sourceDayId = sourceDayId,
+    muscleGroupName = muscleGroupName,
+    displayOrder = displayOrder,
+)
+
+fun SessionMuscleGroup.toEntity() = SessionMuscleGroupEntity(
+    id = id,
+    sessionId = sessionId,
+    sourceDayId = sourceDayId,
+    muscleGroupName = muscleGroupName,
+    displayOrder = displayOrder,
 )
 
 fun SessionExerciseEntity.toDomain() = SessionExercise(
@@ -162,6 +183,19 @@ fun SessionExerciseEntity.toDomain() = SessionExercise(
     exerciseType = exerciseType.asEnumOrDefault(ExerciseType.OTHER),
     sortOrder = sortOrder,
     notes = notes,
+    plannedExerciseId = plannedExerciseId,
+    sourceDayId = sourceDayId,
+    muscleGroupName = muscleGroupName,
+    sets = sets,
+    performanceCategory = performanceCategory.asEnumOrDefault(PerformanceCategory.NORMAL),
+    targetRepsMin = targetRepsMin,
+    targetRepsMax = targetRepsMax,
+    actualReps = actualReps,
+    weightLb = weightLb,
+    isCompleted = isCompleted,
+    isSkipped = isSkipped,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )
 
 fun SessionExercise.toEntity() = SessionExerciseEntity(
@@ -172,6 +206,19 @@ fun SessionExercise.toEntity() = SessionExerciseEntity(
     exerciseType = exerciseType.name,
     sortOrder = sortOrder,
     notes = notes,
+    plannedExerciseId = plannedExerciseId,
+    sourceDayId = sourceDayId,
+    muscleGroupName = muscleGroupName,
+    sets = sets,
+    performanceCategory = performanceCategory.name,
+    targetRepsMin = targetRepsMin,
+    targetRepsMax = targetRepsMax,
+    actualReps = actualReps,
+    weightLb = weightLb,
+    isCompleted = isCompleted,
+    isSkipped = isSkipped,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
 )
 
 fun WorkoutSetEntity.toDomain() = WorkoutSet(

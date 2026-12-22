@@ -9,6 +9,7 @@ import com.jimbo.fit.domain.model.GymLocation
 import com.jimbo.fit.domain.model.ImportHistory
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.SessionExercise
+import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
 import com.jimbo.fit.domain.model.WorkoutSession
@@ -35,6 +36,7 @@ interface JimboRepository {
     suspend fun updatePlan(plan: WorkoutPlan)
     suspend fun deletePlan(plan: WorkoutPlan)
     fun observeDays(planId: String): Flow<List<WorkoutDay>>
+    suspend fun getDays(planId: String): List<WorkoutDay>
     fun observePlannedExercises(dayId: String): Flow<List<PlannedExercise>>
     suspend fun getPlannedExercises(dayId: String): List<PlannedExercise>
     suspend fun updatePlannedExercise(exercise: PlannedExercise)
@@ -49,15 +51,27 @@ interface JimboRepository {
     suspend fun replaceExerciseMuscles(exerciseId: String, mappings: List<ExerciseMuscle>)
 
     fun observeActiveSession(): Flow<WorkoutSession?>
+    suspend fun getActiveSession(): WorkoutSession?
     fun observeSessions(): Flow<List<WorkoutSession>>
+    fun observeCompletedSessions(): Flow<List<WorkoutSession>>
     suspend fun getSession(sessionId: String): WorkoutSession?
     suspend fun createSession(
         session: WorkoutSession,
         exercises: List<SessionExercise>,
         sets: List<WorkoutSet>,
     )
+    suspend fun startExerciseLogSession(
+        session: WorkoutSession,
+        muscleGroups: List<SessionMuscleGroup>,
+        exercises: List<SessionExercise>,
+    )
+    suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession?
+    suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession?
     suspend fun updateSession(session: WorkoutSession)
     fun observeSessionExercises(sessionId: String): Flow<List<SessionExercise>>
+    suspend fun getSessionExercises(sessionId: String): List<SessionExercise>
+    fun observeSessionMuscleGroups(sessionId: String): Flow<List<SessionMuscleGroup>>
+    suspend fun getSessionMuscleGroups(sessionId: String): List<SessionMuscleGroup>
     suspend fun saveSessionExercise(exercise: SessionExercise)
     suspend fun updateSessionExercise(exercise: SessionExercise)
     suspend fun deleteSessionExercise(exercise: SessionExercise)

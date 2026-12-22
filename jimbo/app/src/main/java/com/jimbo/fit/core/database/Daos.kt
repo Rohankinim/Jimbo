@@ -123,14 +123,29 @@ interface ExerciseDao {
 
 @Dao
 interface WorkoutSessionDao {
-    @Query("SELECT * FROM workout_sessions WHERE status = 'ACTIVE' ORDER BY startAt DESC LIMIT 1")
+    @Query(
+        "SELECT * FROM workout_sessions WHERE status IN ('ACTIVE', 'IN_PROGRESS') " +
+            "ORDER BY startAt DESC LIMIT 1",
+    )
     fun observeActiveSession(): Flow<WorkoutSessionEntity?>
+
+    @Query(
+        "SELECT * FROM workout_sessions WHERE status IN ('ACTIVE', 'IN_PROGRESS') " +
+            "ORDER BY startAt DESC LIMIT 1",
+    )
+    suspend fun getActiveSession(): WorkoutSessionEntity?
 
     @Query("SELECT * FROM workout_sessions WHERE sessionId = :sessionId")
     suspend fun getSession(sessionId: String): WorkoutSessionEntity?
 
     @Query("SELECT * FROM workout_sessions ORDER BY startAt DESC")
     fun observeSessions(): Flow<List<WorkoutSessionEntity>>
+
+    @Query(
+        "SELECT * FROM workout_sessions WHERE status = 'COMPLETED' " +
+            "ORDER BY workoutDate DESC, startAt DESC",
+    )
+    fun observeCompletedSessions(): Flow<List<WorkoutSessionEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSession(session: WorkoutSessionEntity)
@@ -140,6 +155,24 @@ interface WorkoutSessionDao {
 
     @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY sortOrder ASC")
     fun observeSessionExercises(sessionId: String): Flow<List<SessionExerciseEntity>>
+
+    @Query("SELECT * FROM session_exercises WHERE sessionId = :sessionId ORDER BY sortOrder ASC")
+    suspend fun getSessionExercises(sessionId: String): List<SessionExerciseEntity>
+
+    @Query("SELECT * FROM session_muscle_groups WHERE sessionId = :sessionId ORDER BY displayOrder ASC")
+    fun observeSessionMuscleGroups(sessionId: String): Flow<List<SessionMuscleGroupEntity>>
+
+    @Query("SELECT * FROM session_muscle_groups WHERE sessionId = :sessionId ORDER BY displayOrder ASC")
+    suspend fun getSessionMuscleGroups(sessionId: String): List<SessionMuscleGroupEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSessionMuscleGroup(group: SessionMuscleGroupEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSessionMuscleGroups(groups: List<SessionMuscleGroupEntity>)
+
+    @Query("DELETE FROM session_muscle_groups WHERE sessionId = :sessionId")
+    suspend fun deleteSessionMuscleGroups(sessionId: String)
 
     @Query("SELECT * FROM workout_sets WHERE sessionExerciseId = :sessionExerciseId ORDER BY setNumber ASC")
     fun observeSets(sessionExerciseId: String): Flow<List<WorkoutSetEntity>>
@@ -152,6 +185,9 @@ interface WorkoutSessionDao {
 
     @Delete
     suspend fun deleteSessionExercise(exercise: SessionExerciseEntity)
+
+    @Query("DELETE FROM session_exercises WHERE sessionId = :sessionId")
+    suspend fun deleteSessionExercises(sessionId: String)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSet(set: WorkoutSetEntity)
@@ -171,6 +207,43 @@ interface WorkoutSessionDao {
         insertSession(session)
         exercises.forEach { insertSessionExercise(it) }
         sets.forEach { insertSet(it) }
+    }
+
+    /** Single-active-session policy: cancel any existing active session before inserting a new one. */
+    @Transaction
+    suspend fun startExerciseLogSession(
+        session: WorkoutSessionEntity,
+        muscleGroups: List<SessionMuscleGroupEntity>,
+        exercises: List<SessionExerciseEntity>,
+    ) {
+        getActiveSession()?.let { existing ->
+            updateSession(
+                existing.copy(
+                    status = "CANCELLED",
+                    endAt = session.startAt,
+                    updatedAt = session.updatedAt,
+                ),
+            )
+        }
+        insertSession(session)
+        muscleGroups.forEach { insertSessionMuscleGroup(it) }
+        exercises.forEach { insertSessionExercise(it) }
+    }
+
+    @Transaction
+    suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSessionEntity? {
+        val session = getSession(sessionId) ?: return null
+        val updated = session.copy(status = "COMPLETED", endAt = completedAt, updatedAt = completedAt)
+        updateSession(updated)
+        return updated
+    }
+
+    @Transaction
+    suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSessionEntity? {
+        val session = getSession(sessionId) ?: return null
+        val updated = session.copy(status = "CANCELLED", endAt = cancelledAt, updatedAt = cancelledAt)
+        updateSession(updated)
+        return updated
     }
 }
 
