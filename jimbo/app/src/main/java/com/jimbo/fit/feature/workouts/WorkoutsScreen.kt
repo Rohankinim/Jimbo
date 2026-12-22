@@ -27,6 +27,7 @@ import com.jimbo.fit.domain.model.WorkoutDay
 fun WorkoutsScreen(
     onImportPlan: () -> Unit,
     onOpenPlan: (String) -> Unit,
+    onStartWorkout: () -> Unit,
 ) {
     val viewModel: WorkoutsViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -36,7 +37,8 @@ fun WorkoutsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Workouts", style = MaterialTheme.typography.headlineMedium)
-        Button(onClick = onImportPlan, modifier = Modifier.fillMaxWidth()) { Text("Import workout plan") }
+        Button(onClick = onStartWorkout, modifier = Modifier.fillMaxWidth()) { Text("Start workout") }
+        OutlinedButton(onClick = onImportPlan, modifier = Modifier.fillMaxWidth()) { Text("Import workout plan") }
 
         if (state.isEmpty()) {
             Text(

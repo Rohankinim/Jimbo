@@ -15,6 +15,7 @@ class NavigationSmokeTest {
         rule.onNodeWithText("Workouts").performClick()
         rule.onNodeWithText("Progress").performClick()
         rule.onNodeWithText("Body").performClick()
+        rule.onNodeWithText("History").performClick()
         rule.onNodeWithText("Home").performClick()
     }
 }
