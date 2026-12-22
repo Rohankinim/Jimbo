@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.jimbo.fit.app.JimboApp
 import com.jimbo.fit.domain.model.PlannedExercise
+import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +18,8 @@ import kotlinx.coroutines.launch
 
 data class PlanEditorUiState(
     val plan: WorkoutPlan? = null,
-    val exercises: List<PlannedExercise> = emptyList(),
+    val days: List<WorkoutDay> = emptyList(),
+    val exercisesByDay: Map<String, List<PlannedExercise>> = emptyMap(),
     val message: String? = null,
 )
 
@@ -38,8 +40,11 @@ class PlanEditorViewModel(
                 return@launch
             }
             val days = repository.observeDays(planId).first()
-            val exercises = days.flatMap { day -> repository.observePlannedExercises(day.dayId).first() }
-            _state.update { it.copy(plan = plan, exercises = exercises) }
+            val byDay = linkedMapOf<String, List<PlannedExercise>>()
+            days.forEach { day ->
+                byDay[day.dayId] = repository.observePlannedExercises(day.dayId).first()
+            }
+            _state.update { it.copy(plan = plan, days = days, exercisesByDay = byDay) }
         }
     }
 
@@ -48,18 +53,21 @@ class PlanEditorViewModel(
     }
 
     fun updateExercise(id: String, transform: (PlannedExercise) -> PlannedExercise) = _state.update { current ->
-        current.copy(exercises = current.exercises.map { if (it.plannedExerciseId == id) transform(it) else it })
+        current.copy(
+            exercisesByDay = current.exercisesByDay.mapValues { (_, list) ->
+                list.map { if (it.plannedExerciseId == id) transform(it) else it }
+            },
+        )
     }
 
     fun save() = viewModelScope.launch {
         val current = _state.value
-        val plan = current.plan
-        if (plan == null) {
+        val plan = current.plan ?: run {
             _state.update { it.copy(message = "Nothing to save.") }
             return@launch
         }
         repository.updatePlan(plan.copy(updatedAt = System.currentTimeMillis()))
-        current.exercises.forEach { repository.updatePlannedExercise(it) }
+        current.exercisesByDay.values.flatten().forEach { repository.updatePlannedExercise(it) }
         _state.update { it.copy(message = "Plan saved. Past sessions were not changed.") }
     }
 

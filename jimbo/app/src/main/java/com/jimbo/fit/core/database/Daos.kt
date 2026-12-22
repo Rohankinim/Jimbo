@@ -1,4 +1,4 @@
-package com.jimbo.fit.core.database
+﻿package com.jimbo.fit.core.database
 
 import androidx.room.Dao
 import androidx.room.Delete
@@ -20,8 +20,14 @@ interface WorkoutPlanDao {
     @Query("SELECT * FROM workout_days WHERE planId = :planId ORDER BY sortOrder ASC")
     fun observeDays(planId: String): Flow<List<WorkoutDayEntity>>
 
+    @Query("SELECT * FROM workout_days WHERE planId = :planId ORDER BY sortOrder ASC")
+    suspend fun getDays(planId: String): List<WorkoutDayEntity>
+
     @Query("SELECT * FROM planned_exercises WHERE dayId = :dayId ORDER BY sortOrder ASC")
     fun observePlannedExercises(dayId: String): Flow<List<PlannedExerciseEntity>>
+
+    @Query("SELECT * FROM planned_exercises WHERE dayId = :dayId ORDER BY sortOrder ASC")
+    suspend fun getPlannedExercises(dayId: String): List<PlannedExerciseEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPlan(plan: WorkoutPlanEntity)
@@ -44,12 +50,20 @@ interface WorkoutPlanDao {
     @Delete
     suspend fun deletePlannedExercise(exercise: PlannedExerciseEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExerciseIgnore(exercise: ExerciseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExercisesIgnore(exercises: List<ExerciseEntity>)
+
     @Transaction
     suspend fun insertPlanGraph(
         plan: WorkoutPlanEntity,
         days: List<WorkoutDayEntity>,
         exercises: List<PlannedExerciseEntity>,
+        exerciseCatalog: List<ExerciseEntity> = emptyList(),
     ) {
+        if (exerciseCatalog.isNotEmpty()) insertExercisesIgnore(exerciseCatalog)
         insertPlan(plan)
         days.forEach { insertDay(it) }
         exercises.forEach { insertPlannedExercise(it) }
@@ -61,7 +75,9 @@ interface WorkoutPlanDao {
         newPlan: WorkoutPlanEntity,
         days: List<WorkoutDayEntity>,
         exercises: List<PlannedExerciseEntity>,
+        exerciseCatalog: List<ExerciseEntity> = emptyList(),
     ) {
+        if (exerciseCatalog.isNotEmpty()) insertExercisesIgnore(exerciseCatalog)
         if (oldPlan != null) deletePlan(oldPlan)
         insertPlan(newPlan)
         days.forEach { insertDay(it) }
@@ -82,6 +98,9 @@ interface ExerciseDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertExercise(exercise: ExerciseEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertExercisesIgnore(exercises: List<ExerciseEntity>)
 
     @Update
     suspend fun updateExercise(exercise: ExerciseEntity)
@@ -213,6 +232,7 @@ interface AttendanceDao {
 
     @Delete
     suspend fun deleteGymLocation(location: GymLocationEntity)
+
     @Query("DELETE FROM workout_sessions WHERE startAt < :threshold")
     suspend fun deleteSessionsOlderThan(threshold: Long)
 }

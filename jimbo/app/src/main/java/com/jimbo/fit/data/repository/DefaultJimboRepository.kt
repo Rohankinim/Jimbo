@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.repository
+﻿package com.jimbo.fit.data.repository
 
 import com.jimbo.fit.core.database.AttendanceDao
 import com.jimbo.fit.core.database.BodyDao
@@ -42,18 +42,26 @@ class DefaultJimboRepository(
         plan: WorkoutPlan,
         days: List<WorkoutDay>,
         exercises: List<PlannedExercise>,
-    ) = plans.insertPlanGraph(plan.toEntity(), days.map { it.toEntity() }, exercises.map { it.toEntity() })
+        exerciseCatalog: List<Exercise>,
+    ) = plans.insertPlanGraph(
+        plan.toEntity(),
+        days.map { it.toEntity() },
+        exercises.map { it.toEntity() },
+        exerciseCatalog.map { it.toEntity() },
+    )
 
     override suspend fun replacePlanGraph(
         oldPlan: WorkoutPlan?,
         newPlan: WorkoutPlan,
         days: List<WorkoutDay>,
         exercises: List<PlannedExercise>,
+        exerciseCatalog: List<Exercise>,
     ) = plans.replacePlanGraph(
         oldPlan?.toEntity(),
         newPlan.toEntity(),
         days.map { it.toEntity() },
         exercises.map { it.toEntity() },
+        exerciseCatalog.map { it.toEntity() },
     )
 
     override suspend fun updatePlan(plan: WorkoutPlan) = plans.updatePlan(plan.toEntity())
@@ -65,6 +73,9 @@ class DefaultJimboRepository(
 
     override fun observePlannedExercises(dayId: String): Flow<List<PlannedExercise>> =
         plans.observePlannedExercises(dayId).map { list -> list.map { it.toDomain() } }
+
+    override suspend fun getPlannedExercises(dayId: String): List<PlannedExercise> =
+        plans.getPlannedExercises(dayId).map { it.toDomain() }
 
     override suspend fun updatePlannedExercise(exercise: PlannedExercise) =
         plans.updatePlannedExercise(exercise.toEntity())

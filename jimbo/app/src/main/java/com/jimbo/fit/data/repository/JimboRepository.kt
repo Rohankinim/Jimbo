@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.repository
+﻿package com.jimbo.fit.data.repository
 
 import com.jimbo.fit.domain.model.AttendanceEvent
 import com.jimbo.fit.domain.model.BodyMeasurementEntry
@@ -19,17 +19,24 @@ import kotlinx.coroutines.flow.Flow
 interface JimboRepository {
     fun observePlans(): Flow<List<WorkoutPlan>>
     suspend fun getPlan(planId: String): WorkoutPlan?
-    suspend fun savePlanGraph(plan: WorkoutPlan, days: List<WorkoutDay>, exercises: List<PlannedExercise>)
+    suspend fun savePlanGraph(
+        plan: WorkoutPlan,
+        days: List<WorkoutDay>,
+        exercises: List<PlannedExercise>,
+        exerciseCatalog: List<Exercise> = emptyList(),
+    )
     suspend fun replacePlanGraph(
         oldPlan: WorkoutPlan?,
         newPlan: WorkoutPlan,
         days: List<WorkoutDay>,
         exercises: List<PlannedExercise>,
+        exerciseCatalog: List<Exercise> = emptyList(),
     )
     suspend fun updatePlan(plan: WorkoutPlan)
     suspend fun deletePlan(plan: WorkoutPlan)
     fun observeDays(planId: String): Flow<List<WorkoutDay>>
     fun observePlannedExercises(dayId: String): Flow<List<PlannedExercise>>
+    suspend fun getPlannedExercises(dayId: String): List<PlannedExercise>
     suspend fun updatePlannedExercise(exercise: PlannedExercise)
     suspend fun deletePlannedExercise(exercise: PlannedExercise)
 

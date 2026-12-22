@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
 import com.jimbo.fit.data.repository.JimboRepository
 import com.jimbo.fit.domain.model.ImportHistory
@@ -12,13 +12,15 @@ class PlanImporter(
 ) {
     suspend fun parse(raw: String): PlanImportResult {
         if (raw.isBlank()) {
-            return PlanImportResult.Invalid(listOf(ImportIssue("\$", "Paste a workout plan JSON document first.")))
+            return PlanImportResult.Invalid(listOf(ImportIssue("$", "Paste a workout plan JSON document first.")))
         }
         return try {
             val envelope = json.decodeFromString<PlanImportEnvelope>(raw)
             PlanImportValidator.validate(envelope)
         } catch (error: SerializationException) {
-            PlanImportResult.Invalid(listOf(ImportIssue("\$", "Invalid JSON: ${error.message ?: "unknown error"}")))
+            PlanImportResult.Invalid(listOf(ImportIssue("$", "Invalid JSON: ${error.message ?: "unknown error"}")))
+        } catch (error: Exception) {
+            PlanImportResult.Invalid(listOf(ImportIssue("$", "Could not read JSON: ${error.message ?: error::class.simpleName ?: "unknown error"}")))
         }
     }
 
@@ -52,9 +54,20 @@ class PlanImporter(
 
         return try {
             if (mode == ImportMode.REPLACE) {
-                repository.replacePlanGraph(existingPlan, planToSave, daysToSave, preview.exercises)
+                repository.replacePlanGraph(
+                    oldPlan = existingPlan,
+                    newPlan = planToSave,
+                    days = daysToSave,
+                    exercises = preview.exercises,
+                    exerciseCatalog = preview.exerciseCatalog,
+                )
             } else {
-                repository.savePlanGraph(planToSave, daysToSave, preview.exercises)
+                repository.savePlanGraph(
+                    plan = planToSave,
+                    days = daysToSave,
+                    exercises = preview.exercises,
+                    exerciseCatalog = preview.exerciseCatalog,
+                )
             }
             repository.recordImport(
                 ImportHistory(
@@ -69,18 +82,21 @@ class PlanImporter(
             )
             PlanImportOutcome.Success(planToSave.planId, replaced = mode == ImportMode.REPLACE)
         } catch (error: Exception) {
-            repository.recordImport(
-                ImportHistory(
-                    importId = UUID.randomUUID().toString(),
-                    planId = planToSave.planId,
-                    schemaVersion = planToSave.schemaVersion,
-                    importedAt = System.currentTimeMillis(),
-                    originalJson = originalJson,
-                    status = "FAILED",
-                    errorMessage = error.message ?: error::class.simpleName,
-                ),
-            )
-            PlanImportOutcome.Failure(error.message ?: "Import failed.")
+            val detail = (error.message ?: error::class.simpleName ?: "Import failed.").take(500)
+            runCatching {
+                repository.recordImport(
+                    ImportHistory(
+                        importId = UUID.randomUUID().toString(),
+                        planId = planToSave.planId,
+                        schemaVersion = planToSave.schemaVersion,
+                        importedAt = System.currentTimeMillis(),
+                        originalJson = originalJson,
+                        status = "FAILED",
+                        errorMessage = detail,
+                    ),
+                )
+            }
+            PlanImportOutcome.Failure(detail)
         }
     }
 

@@ -46,14 +46,10 @@ class JimboDatabaseTest {
             repMin = 8,
             repMax = 12,
             targetWeightLb = 135.0,
+            targetDurationSeconds = null,
+            targetDistanceMeters = null,
             notes = null,
         )
-
-        database.workoutPlanDao().insertPlanGraph(plan, listOf(day), listOf(planned))
-
-        assertEquals(plan, database.workoutPlanDao().getPlan("plan-1"))
-        assertEquals(listOf(day), database.workoutPlanDao().observeDays("plan-1").first())
-        assertEquals(listOf(planned), database.workoutPlanDao().observePlannedExercises("day-1").first())
 
         database.exerciseDao().insertExercise(
             ExerciseEntity(
@@ -65,6 +61,11 @@ class JimboDatabaseTest {
                 instructions = null,
             ),
         )
+        database.workoutPlanDao().insertPlanGraph(plan, listOf(day), listOf(planned), emptyList())
+
+        assertEquals(plan, database.workoutPlanDao().getPlan("plan-1"))
+        assertEquals(listOf(day), database.workoutPlanDao().observeDays("plan-1").first())
+        assertEquals(listOf(planned), database.workoutPlanDao().observePlannedExercises("day-1").first())
         val session = WorkoutSessionEntity(
             sessionId = "session-1",
             planId = "plan-1",
@@ -95,6 +96,7 @@ class JimboDatabaseTest {
             durationSeconds = null,
             distanceMeters = null,
             isCompleted = true,
+            notes = null,
         )
         database.workoutSessionDao().createSession(session, listOf(sessionExercise), listOf(set))
 

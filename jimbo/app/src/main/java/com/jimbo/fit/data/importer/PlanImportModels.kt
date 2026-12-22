@@ -1,5 +1,6 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
+import com.jimbo.fit.domain.model.Exercise
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
@@ -12,6 +13,7 @@ data class PlanImportPreview(
     val plan: WorkoutPlan,
     val days: List<WorkoutDay>,
     val exercises: List<PlannedExercise>,
+    val exerciseCatalog: List<Exercise>,
 )
 
 sealed interface PlanImportResult {

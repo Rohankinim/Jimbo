@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -19,6 +19,8 @@ data class PlanImportUiState(
     val plans: List<WorkoutPlan> = emptyList(),
     val selectedPlanId: String? = null,
     val message: String? = null,
+    val isBusy: Boolean = false,
+    val importedPlanId: String? = null,
 )
 
 class PlanImportViewModel(application: Application) : AndroidViewModel(application) {
@@ -34,15 +36,19 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
             .launchIn(viewModelScope)
     }
 
-    fun onJsonChange(value: String) = _state.update { it.copy(json = value, result = null, message = null) }
+    fun onJsonChange(value: String) = _state.update {
+        it.copy(json = value, result = null, message = null, importedPlanId = null)
+    }
 
     fun loadSample() = onJsonChange(SamplePlanFixture.JSON)
 
     fun selectPlan(planId: String) = _state.update { it.copy(selectedPlanId = planId, message = null) }
 
     fun preview() = viewModelScope.launch {
-        val result = importer.parse(_state.value.json)
-        _state.update { it.copy(result = result, message = null) }
+        _state.update { it.copy(isBusy = true, message = null, importedPlanId = null) }
+        val result = runCatching { importer.parse(_state.value.json) }
+            .getOrElse { PlanImportResult.Invalid(listOf(ImportIssue("$", it.message ?: "Preview failed."))) }
+        _state.update { it.copy(result = result, isBusy = false) }
     }
 
     fun import(mode: ImportMode) = viewModelScope.launch {
@@ -52,15 +58,28 @@ class PlanImportViewModel(application: Application) : AndroidViewModel(applicati
             _state.update { it.copy(message = "Preview a valid plan before importing.") }
             return@launch
         }
-        val outcome = importer.import(valid, mode, current.selectedPlanId, current.json)
-        val message = when (outcome) {
-            is PlanImportOutcome.Success -> if (outcome.replaced) {
-                "Plan replaced. Session history was preserved."
-            } else {
-                "Plan imported."
-            }
-            is PlanImportOutcome.Failure -> "Import failed: ${outcome.message}"
+        if (mode == ImportMode.REPLACE && current.selectedPlanId.isNullOrBlank()) {
+            _state.update { it.copy(message = "Select a plan to replace.") }
+            return@launch
         }
-        _state.update { it.copy(message = message) }
+        _state.update { it.copy(isBusy = true, message = null) }
+        val outcome = runCatching { importer.import(valid, mode, current.selectedPlanId, current.json) }
+            .getOrElse { PlanImportOutcome.Failure(it.message ?: "Import failed.") }
+        when (outcome) {
+            is PlanImportOutcome.Success -> _state.update {
+                it.copy(
+                    isBusy = false,
+                    importedPlanId = outcome.planId,
+                    message = if (outcome.replaced) {
+                        "Plan replaced successfully. Session history was preserved."
+                    } else {
+                        "Plan imported successfully."
+                    },
+                )
+            }
+            is PlanImportOutcome.Failure -> _state.update {
+                it.copy(isBusy = false, importedPlanId = null, message = "Import failed: ${outcome.message}")
+            }
+        }
     }
 }

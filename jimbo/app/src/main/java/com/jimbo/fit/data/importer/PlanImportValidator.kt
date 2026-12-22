@@ -1,5 +1,7 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
+import com.jimbo.fit.domain.model.Exercise
+import com.jimbo.fit.domain.model.ExerciseType
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutPlan
@@ -14,30 +16,33 @@ object PlanImportValidator {
         fun issue(path: String, message: String) = issues.add(ImportIssue(path, message))
 
         if (envelope.schemaVersion != SUPPORTED_SCHEMA_VERSION_1 && envelope.schemaVersion != SUPPORTED_SCHEMA_VERSION_2) {
-            issue("\$.schemaVersion", "Unsupported schema version. Expected 1 or 2.")
+            issue("$.schemaVersion", "Unsupported schema version. Expected 1 or 2.")
         }
 
         val planName = envelope.planName?.trim().orEmpty()
-        if (planName.isEmpty()) issue("\$.planName", "Plan name is required.")
+        if (planName.isEmpty()) issue("$.planName", "Plan name is required.")
 
         val rawDays = envelope.days
         if (rawDays.isNullOrEmpty()) {
-            issue("\$.days", "At least one workout day is required.")
+            issue("$.days", "At least one workout day is required.")
             return PlanImportResult.Invalid(issues)
         }
 
         val seenDayIds = mutableSetOf<String>()
         val seenExerciseIds = mutableSetOf<String>()
-        val orderedDays = mutableListOf<Pair<Int, WorkoutDay>>()
+        val orderedDays = mutableListOf<Pair<Int, DayDraft>>()
         val orderedExercises = mutableListOf<Pair<Int, PlannedExercise>>()
+        val catalogById = linkedMapOf<String, Exercise>()
+        val now = System.currentTimeMillis()
+        val planId = UUID.randomUUID().toString()
 
         rawDays.forEachIndexed { dayIndex, day ->
-            val dayPath = "\$.days[$dayIndex]"
-            val dayId = day.dayId?.trim().orEmpty()
-            if (dayId.isEmpty()) {
+            val dayPath = "$.days[$dayIndex]"
+            val sourceDayId = day.dayId?.trim().orEmpty()
+            if (sourceDayId.isEmpty()) {
                 issue("$dayPath.dayId", "Day ID is required.")
-            } else if (!seenDayIds.add(dayId)) {
-                issue("$dayPath.dayId", "Duplicate day ID: $dayId")
+            } else if (!seenDayIds.add(sourceDayId)) {
+                issue("$dayPath.dayId", "Duplicate day ID: $sourceDayId")
             }
 
             val dayName = day.name?.trim().orEmpty()
@@ -46,13 +51,16 @@ object PlanImportValidator {
             val dayOrder = day.order
             if (dayOrder == null || dayOrder < 1) issue("$dayPath.order", "Order must be a positive integer.")
 
-            val dayModel = WorkoutDay(
-                dayId = dayId,
-                planId = "",
-                name = dayName,
-                sortOrder = dayOrder ?: dayIndex + 1,
+            val internalDayId = UUID.randomUUID().toString()
+            orderedDays += (dayOrder ?: (dayIndex + 1)) to DayDraft(
+                sourceDayId = sourceDayId,
+                day = WorkoutDay(
+                    dayId = internalDayId,
+                    planId = planId,
+                    name = dayName,
+                    sortOrder = dayOrder ?: (dayIndex + 1),
+                ),
             )
-            orderedDays += (dayOrder ?: Int.MAX_VALUE) to dayModel
 
             day.exercises.orEmpty().forEachIndexed { exerciseIndex, exercise ->
                 val exercisePath = "$dayPath.exercises[$exerciseIndex]"
@@ -87,18 +95,47 @@ object PlanImportValidator {
                     issue("$exercisePath.targetWeightLb", "Target weight must be positive when present.")
                 }
 
-                orderedExercises += (exerciseOrder ?: Int.MAX_VALUE) to PlannedExercise(
-                    plannedExerciseId = "$dayId::$exerciseId",
-                    dayId = dayId,
+                val targetDuration = exercise.targetDurationSeconds
+                if (targetDuration != null && targetDuration < 1) {
+                    issue("$exercisePath.targetDurationSeconds", "Target duration must be positive when present.")
+                }
+                val targetDistance = exercise.targetDistanceMeters
+                if (targetDistance != null && targetDistance <= 0.0) {
+                    issue("$exercisePath.targetDistanceMeters", "Target distance must be positive when present.")
+                }
+
+                if (exerciseId.isNotEmpty() && exerciseName.isNotEmpty()) {
+                    val inferredType = when {
+                        targetDuration != null || targetDistance != null -> ExerciseType.TIMED
+                        else -> ExerciseType.WEIGHTED
+                    }
+                    catalogById.putIfAbsent(
+                        exerciseId,
+                        Exercise(
+                            exerciseId = exerciseId,
+                            name = exerciseName,
+                            exerciseType = inferredType,
+                            equipment = null,
+                            movementCategory = null,
+                            instructions = null,
+                            isUserCreated = false,
+                            isArchived = false,
+                        ),
+                    )
+                }
+
+                orderedExercises += (exerciseOrder ?: (exerciseIndex + 1)) to PlannedExercise(
+                    plannedExerciseId = UUID.randomUUID().toString(),
+                    dayId = internalDayId,
                     exerciseId = exerciseId.ifEmpty { null },
                     nameSnapshot = exerciseName,
-                    sortOrder = exerciseOrder ?: exerciseIndex + 1,
+                    sortOrder = exerciseOrder ?: (exerciseIndex + 1),
                     targetSets = sets ?: 0,
                     repMin = repMin,
                     repMax = repMax,
                     targetWeightLb = targetWeight,
-                    targetDurationSeconds = exercise.targetDurationSeconds,
-                    targetDistanceMeters = exercise.targetDistanceMeters,
+                    targetDurationSeconds = targetDuration,
+                    targetDistanceMeters = targetDistance,
                     notes = exercise.notes?.takeIf { it.isNotBlank() },
                     isOptional = false,
                 )
@@ -107,9 +144,7 @@ object PlanImportValidator {
 
         if (issues.isNotEmpty()) return PlanImportResult.Invalid(issues)
 
-        val now = System.currentTimeMillis()
-        val planId = UUID.randomUUID().toString()
-        val days = orderedDays.sortedBy { it.first }.map { it.second.copy(planId = planId) }
+        val days = orderedDays.sortedBy { it.first }.map { it.second.day }
         val exercises = orderedExercises.sortedBy { it.first }.map { it.second }
 
         return PlanImportResult.Valid(
@@ -124,7 +159,10 @@ object PlanImportValidator {
                 ),
                 days = days,
                 exercises = exercises,
+                exerciseCatalog = catalogById.values.toList(),
             ),
         )
     }
+
+    private data class DayDraft(val sourceDayId: String, val day: WorkoutDay)
 }

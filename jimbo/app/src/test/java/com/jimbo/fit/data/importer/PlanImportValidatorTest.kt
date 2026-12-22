@@ -1,4 +1,4 @@
-package com.jimbo.fit.data.importer
+﻿package com.jimbo.fit.data.importer
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -16,7 +16,26 @@ class PlanImportValidatorTest {
         assertEquals(2, preview.plan.schemaVersion)
         assertEquals(5, preview.days.size)
         assertEquals(34, preview.exercises.size)
-        assertEquals("day-arms-back", preview.days.first().dayId)
+        assertEquals("Arms + Back", preview.days.first().name)
+        assertTrue(preview.exercises.all { it.dayId in preview.days.map { day -> day.dayId } })
+        assertEquals(34, preview.exerciseCatalog.size)
+        assertTrue(preview.exercises.all { it.plannedExerciseId.isNotBlank() })
+        assertEquals(preview.days.map { it.dayId }.toSet().size, preview.days.size)
+    }
+
+    @Test
+    fun duplicateDayIdIsRejected() {
+        val json = """
+            {"schemaVersion":1,"planName":"Dupes","days":[
+              {"dayId":"d","name":"A","order":1,"exercises":[]},
+              {"dayId":"d","name":"B","order":2,"exercises":[]}
+            ]}
+        """.trimIndent()
+        val envelope = PlanImporter.defaultJson.decodeFromString<PlanImportEnvelope>(json)
+        val result = PlanImportValidator.validate(envelope)
+
+        assertTrue(result is PlanImportResult.Invalid)
+        assertTrue((result as PlanImportResult.Invalid).issues.any { it.message.contains("Duplicate day ID") })
     }
 
     @Test
