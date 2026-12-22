@@ -12,11 +12,11 @@ class PlanImportValidatorTest {
 
         assertTrue(result is PlanImportResult.Valid)
         val preview = (result as PlanImportResult.Valid).preview
-        assertEquals("SAMPLE - Full Body A", preview.plan.name)
-        assertEquals(1, preview.days.size)
-        assertEquals(2, preview.exercises.size)
-        assertEquals("sample-bench", preview.exercises.first().exerciseId)
-        assertEquals(135.0, preview.exercises.first().targetWeightLb ?: 0.0, 0.0)
+        assertEquals("Kini's Workout", preview.plan.name)
+        assertEquals(2, preview.plan.schemaVersion)
+        assertEquals(5, preview.days.size)
+        assertEquals(34, preview.exercises.size)
+        assertEquals("day-arms-back", preview.days.first().dayId)
     }
 
     @Test
@@ -51,7 +51,7 @@ class PlanImportValidatorTest {
 
     @Test
     fun unsupportedSchemaVersionIsRejected() {
-        val json = """{"schemaVersion":2,"planName":"Future","days":[]}"""
+        val json = """{"schemaVersion":3,"planName":"Future","days":[]}"""
         val envelope = PlanImporter.defaultJson.decodeFromString<PlanImportEnvelope>(json)
         val result = PlanImportValidator.validate(envelope)
 

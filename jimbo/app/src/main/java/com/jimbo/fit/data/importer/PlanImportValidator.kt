@@ -6,14 +6,15 @@ import com.jimbo.fit.domain.model.WorkoutPlan
 import java.util.UUID
 
 object PlanImportValidator {
-    const val SUPPORTED_SCHEMA_VERSION = 1
+    const val SUPPORTED_SCHEMA_VERSION_1 = 1
+    const val SUPPORTED_SCHEMA_VERSION_2 = 2
 
     fun validate(envelope: PlanImportEnvelope): PlanImportResult {
         val issues = mutableListOf<ImportIssue>()
         fun issue(path: String, message: String) = issues.add(ImportIssue(path, message))
 
-        if (envelope.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-            issue("\$.schemaVersion", "Unsupported schema version. Expected $SUPPORTED_SCHEMA_VERSION.")
+        if (envelope.schemaVersion != SUPPORTED_SCHEMA_VERSION_1 && envelope.schemaVersion != SUPPORTED_SCHEMA_VERSION_2) {
+            issue("\$.schemaVersion", "Unsupported schema version. Expected 1 or 2.")
         }
 
         val planName = envelope.planName?.trim().orEmpty()
@@ -116,7 +117,7 @@ object PlanImportValidator {
                 plan = WorkoutPlan(
                     planId = planId,
                     name = planName,
-                    schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                    schemaVersion = envelope.schemaVersion ?: SUPPORTED_SCHEMA_VERSION_1,
                     createdAt = now,
                     updatedAt = now,
                     originalImportJson = null,
