@@ -19,8 +19,13 @@ import com.jimbo.fit.domain.model.WorkoutSession
  *   e1RM is an estimate and is only compared for the same exercise key.
  * - Muscle-group aggregation uses the snapshot `muscleGroupName` stored on each
  *   session exercise, so later changes to plans never change historical totals.
+ * - PR detection is category-specific: a Normal (10 reps), Heavy (6 reps) or
+ *   Max PR (2-3 reps) attempt is only compared against earlier completed logs
+ *   in the same performance category for the same exercise key. This keeps
+ *   rep-scheme-specific strength records from being conflated.
  * - PR detection compares a completed session only against earlier completed
- *   sessions, and reports at most one PR per (exercise, PR type) per session.
+ *   sessions, and reports at most one PR per (exercise, category, PR type)
+ *   per session.
  */
 object WorkoutAnalytics {
     enum class PRType(val label: String) {
@@ -31,6 +36,7 @@ object WorkoutAnalytics {
     data class PersonalRecord(
         val exerciseKey: String,
         val exerciseName: String,
+        val category: PerformanceCategory,
         val type: PRType,
         val value: Double,
         val workoutDate: String,
@@ -56,6 +62,10 @@ object WorkoutAnalytics {
         if (!id.isNullOrEmpty()) return "id:$id"
         return "name:${exercise.nameSnapshot.trim().lowercase()}"
     }
+
+    /** Identity used for category-specific comparisons and reference hints. */
+    fun categoryComparisonKey(exercise: SessionExercise): String =
+        "${exerciseKey(exercise)}|${exercise.performanceCategory.name}"
 
     fun isUsable(exercise: SessionExercise): Boolean =
         exercise.isCompleted && !exercise.isSkipped
@@ -93,7 +103,7 @@ object WorkoutAnalytics {
         for (index in 0 until targetIndex) {
             val session = ordered[index]
             for (ex in exercisesBySession[session.sessionId].orEmpty().filter(::isUsable)) {
-                val key = exerciseKey(ex)
+                val key = categoryComparisonKey(ex)
                 priorName[key] = ex.nameSnapshot
                 ex.weightLb?.takeIf { it > 0.0 }?.let { weight ->
                     priorWeight[key] = maxOf(priorWeight[key] ?: Double.NEGATIVE_INFINITY, weight)
@@ -105,15 +115,17 @@ object WorkoutAnalytics {
         }
 
         val prs = mutableListOf<PersonalRecord>()
-        val seen = HashSet<Pair<String, PRType>>()
+        val seen = HashSet<Triple<String, PerformanceCategory, PRType>>()
         for (ex in exercisesBySession[sessionId].orEmpty().filter(::isUsable)) {
-            val key = exerciseKey(ex)
+            val key = categoryComparisonKey(ex)
+            val category = ex.performanceCategory
             val weight = ex.weightLb?.takeIf { it > 0.0 }
             if (weight != null && weight > (priorWeight[key] ?: 0.0) &&
-                seen.add(key to PRType.MAX_WEIGHT)) {
+                seen.add(Triple(key, category, PRType.MAX_WEIGHT))) {
                 prs += PersonalRecord(
                     exerciseKey = key,
                     exerciseName = priorName[key] ?: ex.nameSnapshot,
+                    category = category,
                     type = PRType.MAX_WEIGHT,
                     value = weight,
                     workoutDate = target.workoutDate,
@@ -122,10 +134,11 @@ object WorkoutAnalytics {
             }
             val est = estimated1RmLb(weight, ex.actualReps)
             if (est != null && est > (priorEst1RM[key] ?: 0.0) &&
-                seen.add(key to PRType.BEST_E1RM)) {
+                seen.add(Triple(key, category, PRType.BEST_E1RM))) {
                 prs += PersonalRecord(
                     exerciseKey = key,
                     exerciseName = priorName[key] ?: ex.nameSnapshot,
+                    category = category,
                     type = PRType.BEST_E1RM,
                     value = est,
                     workoutDate = target.workoutDate,
@@ -133,7 +146,11 @@ object WorkoutAnalytics {
                 )
             }
         }
-        return prs.sortedWith(compareBy<PersonalRecord> { it.exerciseName }.thenBy { it.type.name })
+        return prs.sortedWith(
+            compareBy<PersonalRecord> { it.exerciseName }
+                .thenBy { it.category.ordinal }
+                .thenBy { it.type.name },
+        )
     }
 
     /** Group logged volume by the snapshot muscle group on each completed exercise. */

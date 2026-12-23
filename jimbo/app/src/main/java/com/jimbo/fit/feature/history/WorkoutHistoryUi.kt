@@ -35,6 +35,7 @@ import com.jimbo.fit.domain.usecase.WorkoutAnalytics.PersonalRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -59,11 +60,7 @@ class WorkoutHistoryDetailViewModel(
             val session = repository.getSession(sessionId)
             val groups = repository.getSessionMuscleGroups(sessionId)
             val exercises = repository.getSessionExercises(sessionId)
-            val sessions = repository.observeCompletedSessions().let { flow ->
-                var result: List<WorkoutSession> = emptyList()
-                flow.collect { result = it }
-                result
-            }
+            val sessions = repository.observeCompletedSessions().first()
             val exercisesBySession = sessions.associate { s ->
                 s.sessionId to repository.getSessionExercises(s.sessionId)
             }
@@ -208,7 +205,7 @@ fun WorkoutHistoryDetailScreen(
             Text("Personal records", style = MaterialTheme.typography.titleMedium, color = JimboColors.Accent)
             state.prs.forEach { pr ->
                 Text(
-                    "- ${pr.exerciseName}: ${pr.type.label} ${formatNumber(pr.value)} lb" +
+                    "- ${pr.exerciseName} [${pr.category.label}]: ${pr.type.label} ${formatNumber(pr.value)} lb" +
                         (if (pr.type == WorkoutAnalytics.PRType.BEST_E1RM) " (est.)" else ""),
                     style = MaterialTheme.typography.bodySmall,
                 )

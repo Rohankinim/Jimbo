@@ -17,8 +17,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 data class FinishSummary(
@@ -48,6 +51,7 @@ class ActiveWorkoutViewModel(
     private val sessionId: String,
 ) : AndroidViewModel(application) {
     private val repository: JimboRepository = (application as JimboApp).container.repository
+    private val writeMutex = Mutex()
 
     private val _state = MutableStateFlow(ActiveWorkoutUiState())
     val state: StateFlow<ActiveWorkoutUiState> = _state.asStateFlow()
@@ -68,11 +72,7 @@ class ActiveWorkoutViewModel(
         }
         viewModelScope.launch {
             runCatching {
-                val completed = repository.observeCompletedSessions().let { flow ->
-                    var result: List<WorkoutSession> = emptyList()
-                    flow.collect { result = it }
-                    result
-                }
+                val completed = repository.observeCompletedSessions().first()
                 val history = completed.associate { session ->
                     session.sessionId to repository.getSessionExercises(session.sessionId)
                 }
@@ -81,7 +81,7 @@ class ActiveWorkoutViewModel(
                 val best = HashMap<String, SessionExercise>()
                 for (session in chronological) {
                     for (ex in history[session.sessionId].orEmpty().filter(WorkoutAnalytics::isUsable)) {
-                        val key = WorkoutAnalytics.exerciseKey(ex)
+                        val key = WorkoutAnalytics.categoryComparisonKey(ex)
                         previous[key] = ex
                         val currentBest = best[key]
                         if (currentBest == null ||
@@ -93,8 +93,7 @@ class ActiveWorkoutViewModel(
                         }
                     }
                 }
-                val catalog = mutableListOf<Exercise>()
-                repository.observeExercises().collect { catalog.clear(); catalog.addAll(it) }
+                val catalog = repository.observeExercises().first()
                 _state.update { it.copy(previousByKey = previous, bestByKey = best, catalog = catalog) }
             }.onFailure { error ->
                 _state.update { it.copy(error = "Could not load history: ${error.message}") }
@@ -105,10 +104,12 @@ class ActiveWorkoutViewModel(
     fun updateExercise(exercise: SessionExercise) {
         val now = System.currentTimeMillis()
         viewModelScope.launch {
-            runCatching {
-                repository.updateSessionExercise(exercise.copy(updatedAt = now))
-            }.onFailure { error ->
-                _state.update { it.copy(error = "Save failed: ${error.message}") }
+            writeMutex.withLock {
+                runCatching {
+                    repository.updateSessionExercise(exercise.copy(updatedAt = now))
+                }.onFailure { error ->
+                    _state.update { it.copy(error = "Save failed: ${error.message}") }
+                }
             }
         }
     }
@@ -142,13 +143,16 @@ class ActiveWorkoutViewModel(
     }
 
     fun updateSessionNotes(notes: String) {
-        val session = _state.value.session ?: return
         viewModelScope.launch {
-            runCatching {
-                repository.updateSession(
-                    session.copy(notes = notes.ifBlank { null }, updatedAt = System.currentTimeMillis()),
-                )
-            }.onFailure { error -> _state.update { it.copy(error = "Save failed: ${error.message}") } }
+            writeMutex.withLock {
+                runCatching {
+                    val session = repository.observeSessions().first()
+                        .firstOrNull { it.sessionId == sessionId } ?: return@withLock
+                    repository.updateSession(
+                        session.copy(notes = notes.ifBlank { null }, updatedAt = System.currentTimeMillis()),
+                    )
+                }.onFailure { error -> _state.update { it.copy(error = "Save failed: ${error.message}") } }
+            }
         }
     }
 
@@ -180,17 +184,21 @@ class ActiveWorkoutViewModel(
             updatedAt = now,
         )
         viewModelScope.launch {
-            runCatching {
-                repository.saveSessionExercise(exercise)
-                _state.update { it.copy(showAddExercise = false, error = null) }
-            }.onFailure { error -> _state.update { it.copy(error = "Could not add exercise: ${error.message}") } }
+            writeMutex.withLock {
+                runCatching {
+                    repository.saveSessionExercise(exercise)
+                    _state.update { it.copy(showAddExercise = false, error = null) }
+                }.onFailure { error -> _state.update { it.copy(error = "Could not add exercise: ${error.message}") } }
+            }
         }
     }
 
     fun removeExercise(exercise: SessionExercise) {
         viewModelScope.launch {
-            runCatching { repository.deleteSessionExercise(exercise) }
-                .onFailure { error -> _state.update { it.copy(error = "Could not remove exercise: ${error.message}") } }
+            writeMutex.withLock {
+                runCatching { repository.deleteSessionExercise(exercise) }
+                    .onFailure { error -> _state.update { it.copy(error = "Could not remove exercise: ${error.message}") } }
+            }
         }
     }
 
@@ -201,10 +209,12 @@ class ActiveWorkoutViewModel(
         val a = exercises[index]
         val b = exercises[target]
         viewModelScope.launch {
-            runCatching {
-                repository.updateSessionExercise(a.copy(sortOrder = b.sortOrder, updatedAt = System.currentTimeMillis()))
-                repository.updateSessionExercise(b.copy(sortOrder = a.sortOrder, updatedAt = System.currentTimeMillis()))
-            }.onFailure { error -> _state.update { it.copy(error = "Could not reorder: ${error.message}") } }
+            writeMutex.withLock {
+                runCatching {
+                    repository.updateSessionExercise(a.copy(sortOrder = b.sortOrder, updatedAt = System.currentTimeMillis()))
+                    repository.updateSessionExercise(b.copy(sortOrder = a.sortOrder, updatedAt = System.currentTimeMillis()))
+                }.onFailure { error -> _state.update { it.copy(error = "Could not reorder: ${error.message}") } }
+            }
         }
     }
 
@@ -212,9 +222,11 @@ class ActiveWorkoutViewModel(
 
     fun discardSession() {
         viewModelScope.launch {
-            runCatching { repository.cancelSession(sessionId, System.currentTimeMillis()) }
-                .onSuccess { _state.update { it.copy(showDiscardConfirm = false, sessionEnded = true) } }
-                .onFailure { error -> _state.update { it.copy(error = "Could not discard: ${error.message}") } }
+            writeMutex.withLock {
+                runCatching { repository.cancelSession(sessionId, System.currentTimeMillis()) }
+                    .onSuccess { _state.update { it.copy(showDiscardConfirm = false, sessionEnded = true) } }
+                    .onFailure { error -> _state.update { it.copy(error = "Could not discard: ${error.message}") } }
+            }
         }
     }
 
@@ -222,30 +234,28 @@ class ActiveWorkoutViewModel(
         val current = _state.value
         val startedAt = current.session?.startAt ?: System.currentTimeMillis()
         viewModelScope.launch {
-            runCatching {
-                val now = System.currentTimeMillis()
-                val finished = repository.finishSession(sessionId, now)
-                    ?: error("Session no longer exists")
-                val sessions = repository.observeCompletedSessions().let { flow ->
-                    var result: List<WorkoutSession> = emptyList()
-                    flow.collect { result = it }
-                    result
+            writeMutex.withLock {
+                runCatching {
+                    val now = System.currentTimeMillis()
+                    val finished = repository.finishSession(sessionId, now)
+                        ?: error("Session no longer exists")
+                    val sessions = repository.observeCompletedSessions().first()
+                    val exercisesBySession = sessions.associate { session ->
+                        session.sessionId to repository.getSessionExercises(session.sessionId)
+                    }
+                    val prs = WorkoutAnalytics.detectSessionPRs(sessionId, sessions, exercisesBySession)
+                    val logs = exercisesBySession[sessionId].orEmpty()
+                    FinishSummary(
+                        completedCount = logs.count { it.isCompleted && !it.isSkipped },
+                        skippedCount = logs.count { it.isSkipped },
+                        durationMs = (finished.endAt ?: now) - startedAt,
+                        prs = prs,
+                    )
+                }.onSuccess { summary ->
+                    _state.update { it.copy(showFinishSummary = true, finishSummary = summary, error = null) }
+                }.onFailure { error ->
+                    _state.update { it.copy(error = "Could not finish workout: ${error.message}") }
                 }
-                val exercisesBySession = sessions.associate { session ->
-                    session.sessionId to repository.getSessionExercises(session.sessionId)
-                }
-                val prs = WorkoutAnalytics.detectSessionPRs(sessionId, sessions, exercisesBySession)
-                val logs = exercisesBySession[sessionId].orEmpty()
-                FinishSummary(
-                    completedCount = logs.count { it.isCompleted && !it.isSkipped },
-                    skippedCount = logs.count { it.isSkipped },
-                    durationMs = (finished.endAt ?: now) - startedAt,
-                    prs = prs,
-                )
-            }.onSuccess { summary ->
-                _state.update { it.copy(showFinishSummary = true, finishSummary = summary, error = null) }
-            }.onFailure { error ->
-                _state.update { it.copy(error = "Could not finish workout: ${error.message}") }
             }
         }
     }

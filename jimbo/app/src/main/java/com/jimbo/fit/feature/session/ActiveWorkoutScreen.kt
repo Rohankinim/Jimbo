@@ -1,6 +1,7 @@
 package com.jimbo.fit.feature.session
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -64,127 +67,135 @@ fun ActiveWorkoutScreen(
         if (state.sessionEnded) onBack()
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Active workout", style = MaterialTheme.typography.headlineMedium)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Active workout", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "${state.session?.sessionName.orEmpty()} - ${state.session?.workoutDate.orEmpty()} - ${formatDuration(elapsedMs)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onBack) { Text("Back") }
+            }
+
+            if (state.muscleGroups.isNotEmpty()) {
                 Text(
-                    "${state.session?.sessionName.orEmpty()} - ${state.session?.workoutDate.orEmpty()} - ${formatDuration(elapsedMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Muscle groups: ${state.muscleGroups.joinToString(", ") { it.muscleGroupName }}",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(onClick = onBack) { Text("Back") }
-        }
 
-        if (state.muscleGroups.isNotEmpty()) {
-            Text(
-                "Muscle groups: ${state.muscleGroups.joinToString(", ") { it.muscleGroupName }}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OutlinedTextField(
+                value = state.session?.notes.orEmpty(),
+                onValueChange = viewModel::updateSessionNotes,
+                label = { Text("Session notes") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
             )
-        }
 
-        OutlinedTextField(
-            value = state.session?.notes.orEmpty(),
-            onValueChange = viewModel::updateSessionNotes,
-            label = { Text("Session notes") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-        )
-
-        if (state.error != null) {
-            Text(state.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            itemsIndexed(state.exercises, key = { _, ex -> ex.sessionExerciseId }) { index, ex ->
-                ExerciseLogCard(
-                    exercise = ex,
-                    previous = state.previousByKey[WorkoutAnalytics.exerciseKey(ex)],
-                    best = state.bestByKey[WorkoutAnalytics.exerciseKey(ex)],
-                    onUpdate = viewModel::updateExercise,
-                    onToggleCompleted = { viewModel.toggleCompleted(ex) },
-                    onToggleSkipped = { viewModel.toggleSkipped(ex) },
-                    onCategory = { viewModel.setCategory(ex, it) },
-                    onRemove = { viewModel.removeExercise(ex) },
-                    onMoveUp = { viewModel.moveExercise(index, -1) },
-                    onMoveDown = { viewModel.moveExercise(index, 1) },
-                )
+            if (state.error != null) {
+                Text(state.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            item {
-                if (state.showAddExercise) {
-                    AddExerciseRow(
-                        catalog = state.catalog,
-                        onAdd = { name, exercise -> viewModel.addExercise(name, exercise) },
-                        onCancel = { viewModel.setAddExerciseVisible(false) },
-                    )
-                } else {
-                    OutlinedButton(
-                        onClick = { viewModel.setAddExerciseVisible(true) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("+ Add exercise") }
-                }
-            }
-        }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = viewModel::finishSession,
+            LazyColumn(
                 modifier = Modifier.weight(1f),
-            ) { Text("Finish workout") }
-            OutlinedButton(onClick = { viewModel.requestDiscard(true) }) { Text("Discard") }
-        }
-    }
-
-    if (state.showDiscardConfirm) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Discard this workout?", style = MaterialTheme.typography.titleMedium)
-                Text("Session logs will be cancelled and marked CANCELLED.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = viewModel::discardSession,
-                        colors = ButtonDefaults.buttonColors(containerColor = JimboColors.Accent),
-                    ) { Text("Discard") }
-                    OutlinedButton(onClick = { viewModel.requestDiscard(false) }) { Text("Keep training") }
-                }
-            }
-        }
-    }
-
-    val summary = state.finishSummary
-    if (state.showFinishSummary && summary != null) {
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Workout complete", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Completed: ${summary.completedCount}   Skipped: ${summary.skippedCount}   " +
-                        "Duration: ${formatDuration(summary.durationMs)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (summary.prs.isNotEmpty()) {
-                    Text(
-                        "Personal records:",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = JimboColors.Accent,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(state.exercises, key = { _, ex -> ex.sessionExerciseId }) { index, ex ->
+                    ExerciseLogCard(
+                        exercise = ex,
+                        previous = state.previousByKey[WorkoutAnalytics.categoryComparisonKey(ex)],
+                        best = state.bestByKey[WorkoutAnalytics.categoryComparisonKey(ex)],
+                        onUpdate = viewModel::updateExercise,
+                        onToggleCompleted = { viewModel.toggleCompleted(ex) },
+                        onToggleSkipped = { viewModel.toggleSkipped(ex) },
+                        onCategory = { viewModel.setCategory(ex, it) },
+                        onRemove = { viewModel.removeExercise(ex) },
+                        onMoveUp = { viewModel.moveExercise(index, -1) },
+                        onMoveDown = { viewModel.moveExercise(index, 1) },
                     )
-                    summary.prs.forEach { pr ->
-                        Text(
-                            "- ${pr.exerciseName}: ${pr.type.label} ${trimNumber(pr.value)} lb${if (pr.type == WorkoutAnalytics.PRType.BEST_E1RM) " (est.)" else ""}",
-                            style = MaterialTheme.typography.bodySmall,
+                }
+                item {
+                    if (state.showAddExercise) {
+                        AddExerciseRow(
+                            catalog = state.catalog,
+                            onAdd = { name, exercise -> viewModel.addExercise(name, exercise) },
+                            onCancel = { viewModel.setAddExerciseVisible(false) },
                         )
+                    } else {
+                        OutlinedButton(
+                            onClick = { viewModel.setAddExerciseVisible(true) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("+ Add exercise") }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onOpenHistory) { Text("View history") }
-                    OutlinedButton(onClick = onBack) { Text("Done") }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = viewModel::finishSession,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Finish workout") }
+                OutlinedButton(onClick = { viewModel.requestDiscard(true) }) { Text("Discard") }
+            }
+        }
+
+        if (state.showDiscardConfirm) {
+            Card(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+                Column(
+                    Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Discard this workout?", style = MaterialTheme.typography.titleMedium)
+                    Text("Session logs will be cancelled and marked CANCELLED.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = viewModel::discardSession,
+                            colors = ButtonDefaults.buttonColors(containerColor = JimboColors.Accent),
+                        ) { Text("Discard") }
+                        OutlinedButton(onClick = { viewModel.requestDiscard(false) }) { Text("Keep training") }
+                    }
+                }
+            }
+        }
+
+        val summary = state.finishSummary
+        if (state.showFinishSummary && summary != null) {
+            Card(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+                Column(
+                    Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Workout complete", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        "Completed: ${summary.completedCount}   Skipped: ${summary.skippedCount}   " +
+                            "Duration: ${formatDuration(summary.durationMs)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (summary.prs.isNotEmpty()) {
+                        Text(
+                            "Personal records:",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = JimboColors.Accent,
+                        )
+                        summary.prs.forEach { pr ->
+                            Text(
+                                "- ${pr.exerciseName} [${pr.category.label}]: ${pr.type.label} ${trimNumber(pr.value)} lb${if (pr.type == WorkoutAnalytics.PRType.BEST_E1RM) " (est.)" else ""}",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenHistory) { Text("View history") }
+                        OutlinedButton(onClick = onBack) { Text("Done") }
+                    }
                 }
             }
         }

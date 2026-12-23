@@ -35,26 +35,38 @@ class WorkoutAnalyticsTest {
     }
 
     @Test
-    fun prDetectionComparesOnlyAgainstEarlierCompletedSessions() {
+    fun prDetectionIsCategorySpecificAndComparesOnlyEarlierCompletedSessions() {
         val s1 = session("s1", 1000L, "2026-12-01")
         val s2 = session("s2", 2000L, "2026-12-05")
         val s3 = session("s3", 3000L, "2026-12-10")
+        val s4 = session("s4", 4000L, "2026-12-15")
         val exercises = mapOf(
-            "s1" to listOf(log(weight = 100.0, reps = 10)),
-            "s2" to listOf(log(weight = 135.0, reps = 6)),
+            "s1" to listOf(log(weight = 100.0, reps = 10, category = PerformanceCategory.NORMAL)),
+            "s2" to listOf(log(weight = 135.0, reps = 10, category = PerformanceCategory.NORMAL)),
             "s3" to listOf(
-                log(weight = 135.0, reps = 6),
-                log(weight = 140.0, reps = 8, completed = false), // incomplete, ignored
+                log(weight = 135.0, reps = 6, category = PerformanceCategory.HEAVY),
+                log(weight = 140.0, reps = 8, completed = false, category = PerformanceCategory.HEAVY),
             ),
+            "s4" to listOf(log(weight = 135.0, reps = 10, category = PerformanceCategory.NORMAL)),
         )
-        val s2PRs = WorkoutAnalytics.detectSessionPRs("s2", listOf(s1, s2, s3), exercises)
-        assertEquals(2, s2PRs.size)
-        assertTrue(s2PRs.all { it.exerciseName == "Bench Press" })
-        assertTrue(s2PRs.any { it.type == WorkoutAnalytics.PRType.MAX_WEIGHT && it.value == 135.0 })
-        assertTrue(s2PRs.any { it.type == WorkoutAnalytics.PRType.BEST_E1RM && it.value == 162.0 })
+        val all = listOf(s1, s2, s3, s4)
 
-        val s3PRs = WorkoutAnalytics.detectSessionPRs("s3", listOf(s1, s2, s3), exercises)
-        assertTrue(s3PRs.isEmpty())
+        val s2PRs = WorkoutAnalytics.detectSessionPRs("s2", all, exercises)
+        assertEquals(2, s2PRs.size)
+        assertTrue(s2PRs.all { it.exerciseName == "Bench Press" && it.category == PerformanceCategory.NORMAL })
+        assertTrue(s2PRs.any { it.type == WorkoutAnalytics.PRType.MAX_WEIGHT && it.value == 135.0 })
+        assertTrue(s2PRs.any { it.type == WorkoutAnalytics.PRType.BEST_E1RM && it.value == 180.0 })
+
+        // Heavy is a separate category: 135x6 is a fresh heavy PR, not compared
+        // against the Normal 135x10, and the incomplete 140x8 is ignored.
+        val s3PRs = WorkoutAnalytics.detectSessionPRs("s3", all, exercises)
+        assertEquals(2, s3PRs.size)
+        assertTrue(s3PRs.all { it.category == PerformanceCategory.HEAVY })
+        assertTrue(s3PRs.any { it.type == WorkoutAnalytics.PRType.MAX_WEIGHT && it.value == 135.0 })
+        assertTrue(s3PRs.any { it.type == WorkoutAnalytics.PRType.BEST_E1RM && it.value == 162.0 })
+
+        // Repeating the Normal best yields no PRs.
+        assertTrue(WorkoutAnalytics.detectSessionPRs("s4", all, exercises).isEmpty())
     }
 
     @Test

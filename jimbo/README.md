@@ -2,7 +2,7 @@
 
 Private, offline-first Android gym tracker. Native Kotlin + Jetpack Compose. No accounts, no network permission, no analytics.
 
-**Status:** Phase 0–2 implemented and verified: app shell, Room/domain foundation, and workout-plan import/validation/editing. A debug APK was built successfully and all 6 unit tests passed. See `docs/DECISIONS.md` and `docs/DATA_MODEL.md`.
+**Status:** Phase 0–3 implemented and verified: app shell, Room v2 foundation, FK-safe plan import/validation/editing, muscle-group workout start, exercise-level live logging, resume/finish/discard, history detail, and deterministic category-specific PR analytics. A debug APK was built successfully and all 12 unit tests passed. See `docs/DECISIONS.md` and `docs/DATA_MODEL.md`.
 
 ## Requirements
 - JDK 17+
@@ -26,7 +26,8 @@ Private, offline-first Android gym tracker. Native Kotlin + Jetpack Compose. No 
 ## Verification
 Locally verified with Gradle 8.9 + JDK 17 + Android SDK 35:
 - `assembleDebug` — BUILD SUCCESSFUL
-- `testDebugUnitTest` — 6 tests, 0 failures (5 plan-import validation tests, 1 navigation test)
+- `testDebugUnitTest` — 12 tests, 0 failures (5 plan-import validation tests, 1 importer test, 2 navigation tests, 4 workout analytics tests)
+- `compileDebugAndroidTestKotlin` — Room migration and workout-session persistence tests compile
 - Room schema exported to `app/schemas/`
 
 Still pending: the instrumented persistence tests (`connectedDebugAndroidTest`) need an emulator/device, and the UI has only been compiled, not manually exercised on a phone.
