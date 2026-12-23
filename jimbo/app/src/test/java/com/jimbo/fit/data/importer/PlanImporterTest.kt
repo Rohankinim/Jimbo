@@ -1,4 +1,4 @@
-﻿package com.jimbo.fit.data.importer
+package com.jimbo.fit.data.importer
 
 import com.jimbo.fit.data.repository.JimboRepository
 import com.jimbo.fit.domain.model.AttendanceEvent
@@ -48,6 +48,51 @@ class PlanImporterTest {
         assertTrue(repo.importHistory.size == 2)
         assertTrue(repo.importHistory.all { it.status == "SUCCESS" })
     }
+
+    @Test
+    fun targetWeightRoundTripsAndReimportDoesNotTouchHistory() = runTest {
+        val repo = FakeRepository()
+        val importer = PlanImporter(repo)
+        val json = """
+            {"schemaVersion":2,"planName":"Weights","days":[{"dayId":"d","name":"A","order":1,
+            "exercises":[{"exerciseId":"bench","name":"Bench Press","order":1,"sets":3,"repRange":{"min":10,"max":10},"targetWeightLb":42.5}]}]}
+        """.trimIndent()
+
+        val firstParsed = importer.parse(json) as PlanImportResult.Valid
+        assertEquals(42.5, firstParsed.preview.exercises.single().targetWeightLb!!, 0.0001)
+        val first = importer.import(firstParsed, ImportMode.AS_NEW, null, json) as PlanImportOutcome.Success
+
+        val historyBefore = repo.completedExerciseLogs.toList()
+        val secondParsed = importer.parse(json) as PlanImportResult.Valid
+        val second = importer.import(secondParsed, ImportMode.REPLACE, first.planId, json)
+        assertTrue(second is PlanImportOutcome.Success)
+        assertEquals(historyBefore, repo.completedExerciseLogs)
+        assertEquals(42.5, repo.savedExercises.last().single().targetWeightLb!!, 0.0001)
+    }
+
+    @Test
+    fun invalidAndNegativeTargetWeightAreRejectedBeforeImport() = runTest {
+        val repo = FakeRepository()
+        val importer = PlanImporter(repo)
+
+        val invalid = importer.parse(
+            """
+            {"schemaVersion":2,"planName":"Bad","days":[{"dayId":"d","name":"A","order":1,
+            "exercises":[{"exerciseId":"bench","name":"Bench","order":1,"sets":3,"targetWeightLb":"heavy"}]}]}
+            """.trimIndent(),
+        )
+        assertTrue(invalid is PlanImportResult.Invalid)
+
+        val negative = importer.parse(
+            """
+            {"schemaVersion":2,"planName":"Bad","days":[{"dayId":"d","name":"A","order":1,
+            "exercises":[{"exerciseId":"bench","name":"Bench","order":1,"sets":3,"targetWeightLb":-1}]}]}
+            """.trimIndent(),
+        )
+        assertTrue(negative is PlanImportResult.Invalid)
+        assertTrue((negative as PlanImportResult.Invalid).issues.any { it.path.endsWith("targetWeightLb") })
+        assertTrue(repo.savedPlans.isEmpty())
+    }
 }
 
 private class FakeRepository : JimboRepository {
@@ -56,6 +101,7 @@ private class FakeRepository : JimboRepository {
     val savedExercises = mutableListOf<List<PlannedExercise>>()
     val savedCatalog = mutableListOf<List<Exercise>>()
     val importHistory = mutableListOf<ImportHistory>()
+    val completedExerciseLogs = mutableListOf<SessionExercise>()
     private val plansFlow = MutableStateFlow<List<WorkoutPlan>>(emptyList())
 
     override fun observePlans(): Flow<List<WorkoutPlan>> = plansFlow
@@ -107,11 +153,14 @@ private class FakeRepository : JimboRepository {
     override suspend fun getActiveSession(): WorkoutSession? = unsupported()
     override fun observeSessions(): Flow<List<WorkoutSession>> = unsupported()
     override fun observeCompletedSessions(): Flow<List<WorkoutSession>> = unsupported()
+    override suspend fun getCompletedExerciseLogs(): List<SessionExercise> = completedExerciseLogs.toList()
     override suspend fun getSession(sessionId: String): WorkoutSession? = unsupported()
     override suspend fun createSession(session: WorkoutSession, exercises: List<SessionExercise>, sets: List<WorkoutSet>) = unsupported()
     override suspend fun startExerciseLogSession(session: WorkoutSession, muscleGroups: List<SessionMuscleGroup>, exercises: List<SessionExercise>) = unsupported()
     override suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession? = unsupported()
+    override suspend fun finalizeSession(sessionId: String, completedAt: Long): WorkoutSession? = unsupported()
     override suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession? = unsupported()
+    override suspend fun deleteDraftSession(sessionId: String): Boolean = unsupported()
     override suspend fun updateSession(session: WorkoutSession) = unsupported()
     override fun observeSessionExercises(sessionId: String): Flow<List<SessionExercise>> = unsupported()
     override suspend fun getSessionExercises(sessionId: String): List<SessionExercise> = unsupported()
