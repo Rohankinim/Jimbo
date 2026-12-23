@@ -54,6 +54,11 @@ interface JimboRepository {
     suspend fun getActiveSession(): WorkoutSession?
     fun observeSessions(): Flow<List<WorkoutSession>>
     fun observeCompletedSessions(): Flow<List<WorkoutSession>>
+    /**
+     * Completed, eligible exercise logs (COMPLETED sessions only; row completed and not skipped),
+     * newest first. Used for previous-actual prefill resolution.
+     */
+    suspend fun getCompletedExerciseLogs(): List<SessionExercise>
     suspend fun getSession(sessionId: String): WorkoutSession?
     suspend fun createSession(
         session: WorkoutSession,
@@ -66,7 +71,11 @@ interface JimboRepository {
         exercises: List<SessionExercise>,
     )
     suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession?
+    /** Atomically finalizes a draft; returns null when no eligible completed exercises exist. */
+    suspend fun finalizeSession(sessionId: String, completedAt: Long): WorkoutSession?
     suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession?
+    /** Deletes an unfinished draft session. Completed sessions are never deleted by this path. */
+    suspend fun deleteDraftSession(sessionId: String): Boolean
     suspend fun updateSession(session: WorkoutSession)
     fun observeSessionExercises(sessionId: String): Flow<List<SessionExercise>>
     suspend fun getSessionExercises(sessionId: String): List<SessionExercise>

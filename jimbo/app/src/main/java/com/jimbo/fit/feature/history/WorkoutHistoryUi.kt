@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jimbo.fit.app.JimboApp
-import com.jimbo.fit.core.design.JimboColors
 import com.jimbo.fit.domain.model.SessionExercise
 import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.WorkoutSession
@@ -35,13 +34,47 @@ import com.jimbo.fit.domain.usecase.WorkoutAnalytics.PersonalRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+data class HistoryEntry(
+    val session: WorkoutSession,
+    val muscleGroupNames: List<String>,
+    val completedCount: Int,
+)
+
+class WorkoutHistoryViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = (application as JimboApp).container.repository
+
+    private val _entries = MutableStateFlow<List<HistoryEntry>>(emptyList())
+    val entries: StateFlow<List<HistoryEntry>> = _entries.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.observeCompletedSessions().collect { sessions ->
+                val loaded = sessions.mapNotNull { session ->
+                    val groups = repository.getSessionMuscleGroups(session.sessionId)
+                        .map { it.muscleGroupName }
+                    val exercises = repository.getSessionExercises(session.sessionId)
+                    val completedCount = exercises.count { WorkoutAnalytics.isUsable(it) }
+                    // Finalized workouts with >=1 explicitly completed exercise only.
+                    if (completedCount == 0) return@mapNotNull null
+                    HistoryEntry(
+                        session = session,
+                        muscleGroupNames = groups,
+                        completedCount = completedCount,
+                    )
+                }
+                _entries.update { loaded }
+            }
+        }
+    }
+}
 
 data class WorkoutHistoryDetailState(
     val session: WorkoutSession? = null,
-    val muscleGroups: List<SessionMuscleGroup> = emptyList(),
+    val groups: List<SessionMuscleGroup> = emptyList(),
     val exercises: List<SessionExercise> = emptyList(),
     val prs: List<PersonalRecord> = emptyList(),
 )
@@ -51,38 +84,29 @@ class WorkoutHistoryDetailViewModel(
     private val sessionId: String,
 ) : AndroidViewModel(application) {
     private val repository = (application as JimboApp).container.repository
-
     private val _state = MutableStateFlow(WorkoutHistoryDetailState())
     val state: StateFlow<WorkoutHistoryDetailState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            val session = repository.getSession(sessionId)
-            val groups = repository.getSessionMuscleGroups(sessionId)
-            val exercises = repository.getSessionExercises(sessionId)
-            val sessions = repository.observeCompletedSessions().first()
-            val exercisesBySession = sessions.associate { s ->
-                s.sessionId to repository.getSessionExercises(s.sessionId)
-            }
-            _state.update {
-                WorkoutHistoryDetailState(
-                    session = session,
-                    muscleGroups = groups,
-                    exercises = exercises,
-                    prs = WorkoutAnalytics.detectSessionPRs(sessionId, sessions, exercisesBySession),
-                )
+            repository.observeCompletedSessions().collect { sessions ->
+                val session = sessions.firstOrNull { it.sessionId == sessionId }
+                val groups = repository.getSessionMuscleGroups(sessionId)
+                val exercises = repository.getSessionExercises(sessionId)
+                val bySession = sessions.associate { s -> s.sessionId to repository.getSessionExercises(s.sessionId) }
+                val prs = WorkoutAnalytics.detectSessionPRs(sessionId, sessions, bySession)
+                _state.update { WorkoutHistoryDetailState(session, groups, exercises, prs) }
             }
         }
     }
 }
 
-class WorkoutHistoryDetailViewModelFactory(
+class WorkoutHistoryDetailVmFactory(
     private val application: Application,
     private val sessionId: String,
 ) : ViewModelProvider.Factory {
-    @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        require(modelClass.isAssignableFrom(WorkoutHistoryDetailViewModel::class.java))
+        @Suppress("UNCHECKED_CAST")
         return WorkoutHistoryDetailViewModel(application, sessionId) as T
     }
 }
@@ -103,39 +127,31 @@ fun WorkoutHistoryScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("History", style = MaterialTheme.typography.headlineMedium)
-        OutlinedButton(onClick = onStartWorkout, modifier = Modifier.fillMaxWidth()) {
-            Text("Start workout")
-        }
+        Text(
+            "Completed workout logs. Tap one to see details.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
         if (entries.isEmpty()) {
-            Text(
-                "No completed workouts yet. Start a session and log your exercises to build history.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            entries.forEach { entry ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenDetail(entry.session.sessionId) },
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "${entry.session.workoutDate.ifBlank { "Unknown date" }} - ${entry.session.sessionName.orEmpty()}",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            "Muscle groups: ${entry.muscleGroupNames.joinToString(", ").ifBlank { "None" }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "Completed: ${entry.completedCount}   Skipped: ${entry.skippedCount}   " +
-                                "Duration: ${formatDuration(entry.session.durationMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            Text("No completed workouts yet.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onStartWorkout) { Text("Start workout") }
+            return@Column
+        }
+
+        entries.forEach { entry ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenDetail(entry.session.sessionId) },
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val title = entry.session.sessionName?.takeIf { it.isNotBlank() }
+                        ?: entry.muscleGroupNames.joinToString(" + ").ifBlank { "Workout" }
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(entry.session.workoutDate, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(entry.muscleGroupNames.joinToString(", ").ifBlank { "No muscle group" }, style = MaterialTheme.typography.bodySmall)
+                    Text("${entry.completedCount} completed", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -149,7 +165,8 @@ fun WorkoutHistoryDetailScreen(
 ) {
     val application = androidx.compose.ui.platform.LocalContext.current.applicationContext as Application
     val viewModel: WorkoutHistoryDetailViewModel = viewModel(
-        factory = WorkoutHistoryDetailViewModelFactory(application, sessionId),
+        key = "history-$sessionId",
+        factory = WorkoutHistoryDetailVmFactory(application, sessionId),
     )
     val state by viewModel.state.collectAsStateWithLifecycle()
     val session = state.session
@@ -166,90 +183,66 @@ fun WorkoutHistoryDetailScreen(
             OutlinedButton(onClick = onBack) { Text("Back") }
         }
         if (session == null) {
-            Text("Workout not found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Workout not found.")
             return@Column
         }
+        val title = session.sessionName?.takeIf { it.isNotBlank() }
+            ?: state.groups.joinToString(" + ") { it.muscleGroupName }.ifBlank { "Workout" }
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(session.workoutDate, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(state.groups.joinToString(", ") { it.muscleGroupName }.ifBlank { "No muscle group" })
 
-        Text(
-            "${session.workoutDate.ifBlank { "Unknown date" }} - ${session.sessionName.orEmpty()}",
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            "Duration: ${formatDuration(session.durationMs)}   " +
-                "Completed: ${state.exercises.count { it.isCompleted && !it.isSkipped }}   " +
-                "Skipped: ${state.exercises.count { it.isSkipped }}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            "Muscle groups: ${state.muscleGroups.joinToString(", ") { it.muscleGroupName }.ifBlank { "None" }}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (!session.notes.isNullOrBlank()) {
-            Text("Notes: ${session.notes}", style = MaterialTheme.typography.bodySmall)
-        }
-
-        val groupTotals = WorkoutAnalytics.aggregateMuscleGroups(state.exercises)
-        if (groupTotals.isNotEmpty()) {
-            Text("Muscle-group volume", style = MaterialTheme.typography.titleMedium)
-            groupTotals.forEach { total ->
-                Text(
-                    "- ${total.muscleGroupName}: ${total.completedExercises} exercises, ${total.totalCompletedSets} sets" +
-                        (total.maxWeightLb?.let { ", max ${formatNumber(it)} lb" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+        val completed = state.exercises.filter(WorkoutAnalytics::isUsable)
+        Text("${completed.size} completed exercises", style = MaterialTheme.typography.titleSmall)
 
         if (state.prs.isNotEmpty()) {
-            Text("Personal records", style = MaterialTheme.typography.titleMedium, color = JimboColors.Accent)
-            state.prs.forEach { pr ->
-                Text(
-                    "- ${pr.exerciseName} [${pr.category.label}]: ${pr.type.label} ${formatNumber(pr.value)} lb" +
-                        (if (pr.type == WorkoutAnalytics.PRType.BEST_E1RM) " (est.)" else ""),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("PRs", style = MaterialTheme.typography.titleSmall, color = com.jimbo.fit.core.design.JimboColors.Accent)
+                    state.prs.forEach { pr ->
+                        val value = when (pr.type) {
+                            WorkoutAnalytics.PRType.MAX_WEIGHT -> "${formatWeight(pr.value)} lb"
+                            WorkoutAnalytics.PRType.BEST_E1RM -> "${formatWeight(pr.value)} lb est. 1RM"
+                        }
+                        Text("• ${pr.exerciseName} (${pr.category.label}): ${pr.type.label} — $value", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
 
-        Text("Exercise log (original snapshot)", style = MaterialTheme.typography.titleMedium)
-        state.exercises.forEach { ex ->
+        if (session.notes?.isNotBlank() == true) {
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(ex.nameSnapshot, style = MaterialTheme.typography.titleSmall)
-                    val status = when {
-                        ex.isCompleted -> "Done"
-                        ex.isSkipped -> "Skipped"
-                        else -> "Incomplete"
-                    }
-                    val target = listOfNotNull(
-                        ex.muscleGroupName,
-                        "${ex.sets} sets",
-                        "${ex.performanceCategory.label} (target ${ex.targetRepsMin ?: "-"}" +
-                            (ex.targetRepsMax?.takeIf { it != ex.targetRepsMin }?.let { "-$it" } ?: "") + ")",
-                    ).joinToString("  |  ")
-                    Text(target, style = MaterialTheme.typography.bodySmall)
-                    Text(
-                        "Weight: ${ex.weightLb?.let { "${formatNumber(it)} lb" } ?: "-"}   " +
-                            "Actual reps: ${ex.actualReps?.toString() ?: "-"}   Status: $status",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!ex.notes.isNullOrBlank()) {
-                        Text("Notes: ${ex.notes}", style = MaterialTheme.typography.bodySmall)
-                    }
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Workout note", style = MaterialTheme.typography.titleSmall)
+                    Text(session.notes!!)
                 }
+            }
+        }
+
+        completed.forEach { exercise ->
+            ExerciseHistoryCard(exercise)
+        }
+    }
+}
+
+@Composable
+private fun ExerciseHistoryCard(exercise: SessionExercise) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(exercise.nameSnapshot, style = MaterialTheme.typography.titleSmall)
+            val weight = exercise.weightLb?.let { "${formatWeight(it)} lb" } ?: "No weight"
+            val reps = exercise.actualReps?.let { "$it reps" } ?: "No reps"
+            Text("${exercise.sets} sets × $reps @ $weight", style = MaterialTheme.typography.bodyMedium)
+            Text("Category: ${exercise.performanceCategory.label}", style = MaterialTheme.typography.bodySmall)
+            exercise.muscleGroupName?.takeIf { it.isNotBlank() }?.let {
+                Text("Muscle group: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            exercise.notes?.takeIf { it.isNotBlank() }?.let {
+                Text("Note: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-private fun formatDuration(ms: Long?): String {
-    val totalSeconds = (ms ?: 0L) / 1000
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
-}
-
-private fun formatNumber(value: Double): String =
-    if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()
+private fun formatWeight(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')

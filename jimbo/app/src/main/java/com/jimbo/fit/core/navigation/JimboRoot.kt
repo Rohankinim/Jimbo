@@ -46,6 +46,7 @@ fun JimboRoot() {
     val repository = (application as JimboApp).container.repository
     var checkedInitialActiveSession by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        // Resume an unfinished draft only once on launch. Drafts are not shown as history.
         repository.observeActiveSession().collect { active ->
             if (checkedInitialActiveSession) return@collect
             checkedInitialActiveSession = true
@@ -110,6 +111,11 @@ fun JimboRoot() {
                 WorkoutSelectionScreen(
                     onBack = { navController.popBackStack() },
                     onSessionStarted = { sessionId ->
+                        navController.navigate(AppRoute.activeWorkout(sessionId)) {
+                            popUpTo(AppRoute.WorkoutSelection) { inclusive = true }
+                        }
+                    },
+                    onResumeDraft = { sessionId ->
                         navController.navigate(AppRoute.activeWorkout(sessionId)) {
                             popUpTo(AppRoute.WorkoutSelection) { inclusive = true }
                         }

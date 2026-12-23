@@ -11,8 +11,12 @@ import com.jimbo.fit.domain.model.PerformanceCategory
 import com.jimbo.fit.domain.model.SessionExercise
 import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.WorkoutSession
+import com.jimbo.fit.domain.usecase.CheckboxValidation
+import com.jimbo.fit.domain.usecase.LoggedExerciseValues
 import com.jimbo.fit.domain.usecase.WorkoutAnalytics
 import com.jimbo.fit.domain.usecase.WorkoutAnalytics.PersonalRecord
+import com.jimbo.fit.domain.usecase.WorkoutCheckboxValidator
+import com.jimbo.fit.domain.usecase.WorkoutDraftPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,8 +30,6 @@ import java.util.UUID
 
 data class FinishSummary(
     val completedCount: Int,
-    val skippedCount: Int,
-    val durationMs: Long,
     val prs: List<PersonalRecord>,
 )
 
@@ -38,6 +40,7 @@ data class ActiveWorkoutUiState(
     val previousByKey: Map<String, SessionExercise> = emptyMap(),
     val bestByKey: Map<String, SessionExercise> = emptyMap(),
     val catalog: List<Exercise> = emptyList(),
+    val editingExerciseId: String? = null,
     val showFinishSummary: Boolean = false,
     val finishSummary: FinishSummary? = null,
     val showDiscardConfirm: Boolean = false,
@@ -101,45 +104,59 @@ class ActiveWorkoutViewModel(
         }
     }
 
-    fun updateExercise(exercise: SessionExercise) {
-        val now = System.currentTimeMillis()
-        viewModelScope.launch {
-            writeMutex.withLock {
-                runCatching {
-                    repository.updateSessionExercise(exercise.copy(updatedAt = now))
-                }.onFailure { error ->
-                    _state.update { it.copy(error = "Save failed: ${error.message}") }
-                }
-            }
+    fun toggleEditor(exerciseId: String) {
+        _state.update { it.copy(editingExerciseId = if (it.editingExerciseId == exerciseId) null else exerciseId, error = null) }
+    }
+
+    /** Persists an edit against the latest stored row so rapid keystrokes never clobber each other. */
+    fun saveExercise(exerciseId: String, transform: (SessionExercise) -> SessionExercise) {
+        persistExerciseUpdate(exerciseId) { current ->
+            transform(current).copy(
+                // Skipped is not part of the simplified checkbox flow.
+                isSkipped = false,
+            )
         }
     }
 
-    fun toggleCompleted(exercise: SessionExercise) {
-        updateExercise(
-            exercise.copy(
-                isCompleted = !exercise.isCompleted,
+    /**
+     * Checkbox = completion. Ticking reads the displayed values, validates required fields,
+     * saves them as actual performance, and marks completed immediately. Unticking keeps the
+     * values but marks the row not completed (draft only). No auto-skip or auto-PR promotion.
+     */
+    fun toggleCompleted(exercise: SessionExercise, values: LoggedExerciseValues) {
+        val isTicking = !exercise.isCompleted
+        val validation = if (isTicking) {
+            WorkoutCheckboxValidator.validate(values, exercise.nameSnapshot)
+        } else {
+            null
+        }
+        if (validation is CheckboxValidation.Invalid) {
+            _state.update { it.copy(error = validation.message) }
+            return
+        }
+        val valid = validation as? CheckboxValidation.Valid
+
+        persistExerciseUpdate(exercise.sessionExerciseId) { current ->
+            current.copy(
+                weightLb = valid?.weightLb ?: current.weightLb,
+                actualReps = valid?.reps ?: current.actualReps,
+                sets = valid?.sets ?: current.sets,
+                notes = values.notesText.trim().ifBlank { null },
+                isCompleted = isTicking,
                 isSkipped = false,
-            ),
-        )
+            )
+        }
     }
 
-    fun toggleSkipped(exercise: SessionExercise) {
-        updateExercise(
-            exercise.copy(
-                isSkipped = !exercise.isSkipped,
-                isCompleted = false,
-            ),
-        )
-    }
-
-    fun setCategory(exercise: SessionExercise, category: PerformanceCategory) {
-        updateExercise(
-            exercise.copy(
+    fun setCategory(exerciseId: String, category: PerformanceCategory) {
+        // Category changes suggested target reps only; do not clobber actual reps/weight.
+        saveExercise(exerciseId) { current ->
+            current.copy(
                 performanceCategory = category,
                 targetRepsMin = category.targetRepsMin,
                 targetRepsMax = category.targetRepsMax,
-            ),
-        )
+            )
+        }
     }
 
     fun updateSessionNotes(notes: String) {
@@ -180,6 +197,9 @@ class ActiveWorkoutViewModel(
             performanceCategory = PerformanceCategory.NORMAL,
             targetRepsMin = PerformanceCategory.NORMAL.targetRepsMin,
             targetRepsMax = PerformanceCategory.NORMAL.targetRepsMax,
+            actualReps = PerformanceCategory.NORMAL.targetRepsMax,
+            isCompleted = false,
+            isSkipped = false,
             createdAt = now,
             updatedAt = now,
         )
@@ -187,7 +207,7 @@ class ActiveWorkoutViewModel(
             writeMutex.withLock {
                 runCatching {
                     repository.saveSessionExercise(exercise)
-                    _state.update { it.copy(showAddExercise = false, error = null) }
+                    _state.update { it.copy(showAddExercise = false, error = null, editingExerciseId = exercise.sessionExerciseId) }
                 }.onFailure { error -> _state.update { it.copy(error = "Could not add exercise: ${error.message}") } }
             }
         }
@@ -223,8 +243,19 @@ class ActiveWorkoutViewModel(
     fun discardSession() {
         viewModelScope.launch {
             writeMutex.withLock {
-                runCatching { repository.cancelSession(sessionId, System.currentTimeMillis()) }
-                    .onSuccess { _state.update { it.copy(showDiscardConfirm = false, sessionEnded = true) } }
+                runCatching { repository.deleteDraftSession(sessionId) }
+                    .onSuccess { deleted ->
+                        if (deleted) {
+                            _state.update { it.copy(showDiscardConfirm = false, sessionEnded = true) }
+                        } else {
+                            _state.update {
+                                it.copy(
+                                    showDiscardConfirm = false,
+                                    error = "This workout is already completed and cannot be discarded.",
+                                )
+                            }
+                        }
+                    }
                     .onFailure { error -> _state.update { it.copy(error = "Could not discard: ${error.message}") } }
             }
         }
@@ -232,13 +263,21 @@ class ActiveWorkoutViewModel(
 
     fun finishSession() {
         val current = _state.value
-        val startedAt = current.session?.startAt ?: System.currentTimeMillis()
+        val completedCount = WorkoutDraftPolicy.eligibleCompletedExercises(current.exercises).size
+        if (completedCount == 0) {
+            _state.update {
+                it.copy(error = "No exercises were checked. Tick completed exercises before finishing, or discard the draft.")
+            }
+            return
+        }
         viewModelScope.launch {
             writeMutex.withLock {
                 runCatching {
                     val now = System.currentTimeMillis()
-                    val finished = repository.finishSession(sessionId, now)
-                        ?: error("Session no longer exists")
+                    // Atomic transaction: validates >=1 checked exercise, removes unchecked rows,
+                    // and marks the session COMPLETED together.
+                    repository.finalizeSession(sessionId, now)
+                        ?: error("No checked exercises were saved. Tick at least one before finishing.")
                     val sessions = repository.observeCompletedSessions().first()
                     val exercisesBySession = sessions.associate { session ->
                         session.sessionId to repository.getSessionExercises(session.sessionId)
@@ -246,9 +285,7 @@ class ActiveWorkoutViewModel(
                     val prs = WorkoutAnalytics.detectSessionPRs(sessionId, sessions, exercisesBySession)
                     val logs = exercisesBySession[sessionId].orEmpty()
                     FinishSummary(
-                        completedCount = logs.count { it.isCompleted && !it.isSkipped },
-                        skippedCount = logs.count { it.isSkipped },
-                        durationMs = (finished.endAt ?: now) - startedAt,
+                        completedCount = logs.count { WorkoutAnalytics.isUsable(it) },
                         prs = prs,
                     )
                 }.onSuccess { summary ->
@@ -259,4 +296,25 @@ class ActiveWorkoutViewModel(
             }
         }
     }
+
+    private fun persistExerciseUpdate(
+        exerciseId: String,
+        transform: (SessionExercise) -> SessionExercise,
+    ) {
+        viewModelScope.launch {
+            writeMutex.withLock {
+                runCatching {
+                    val latest = repository.getSessionExercises(sessionId)
+                        .firstOrNull { it.sessionExerciseId == exerciseId } ?: return@withLock
+                    repository.updateSessionExercise(
+                        transform(latest).copy(updatedAt = System.currentTimeMillis()),
+                    )
+                    _state.update { it.copy(error = null) }
+                }.onFailure { error ->
+                    _state.update { it.copy(error = "Save failed: ${error.message}") }
+                }
+            }
+        }
+    }
+
 }

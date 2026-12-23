@@ -209,30 +209,57 @@ interface WorkoutSessionDao {
         sets.forEach { insertSet(it) }
     }
 
-    /** Single-active-session policy: cancel any existing active session before inserting a new one. */
+    /**
+     * Start a draft session.
+     *
+     * Safety: only ACTIVE/IN_PROGRESS sessions are removed here. Legacy rows with
+     * status CANCELLED/DISCARDED from previous app versions may represent historical
+     * records and MUST NOT be deleted by draft lifecycle code.
+     *
+     * Callers must explicitly confirm replacement when an unfinished draft exists.
+     */
     @Transaction
-    suspend fun startExerciseLogSession(
+    suspend fun startSessionWithDetails(
         session: WorkoutSessionEntity,
-        muscleGroups: List<SessionMuscleGroupEntity>,
+        groups: List<SessionMuscleGroupEntity>,
         exercises: List<SessionExerciseEntity>,
     ) {
-        getActiveSession()?.let { existing ->
-            updateSession(
-                existing.copy(
-                    status = "CANCELLED",
-                    endAt = session.startAt,
-                    updatedAt = session.updatedAt,
-                ),
-            )
-        }
+        deleteUnfinishedDraftSessions()
         insertSession(session)
-        muscleGroups.forEach { insertSessionMuscleGroup(it) }
-        exercises.forEach { insertSessionExercise(it) }
+        if (groups.isNotEmpty()) insertSessionMuscleGroups(groups)
+        if (exercises.isNotEmpty()) exercises.forEach { insertSessionExercise(it) }
     }
+
+    @Query("DELETE FROM workout_sessions WHERE status IN ('ACTIVE', 'IN_PROGRESS')")
+    suspend fun deleteUnfinishedDraftSessions()
 
     @Transaction
     suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSessionEntity? {
         val session = getSession(sessionId) ?: return null
+        val updated = session.copy(status = "COMPLETED", endAt = completedAt, updatedAt = completedAt)
+        updateSession(updated)
+        return updated
+    }
+
+    /**
+     * Finalizes a draft atomically.
+     *
+     * Rules:
+     * - session must exist and not already be COMPLETED
+     * - at least one explicitly completed, non-skipped exercise is required
+     * - unchecked/skipped draft rows are removed
+     * - session is marked COMPLETED in the same transaction
+     *
+     * Returns the finalized session, or null when the session cannot be finalized.
+     */
+    @Transaction
+    suspend fun finalizeSession(sessionId: String, completedAt: Long): WorkoutSessionEntity? {
+        val session = getSession(sessionId) ?: return null
+        if (session.status == "COMPLETED") return session
+        val exercises = getSessionExercises(sessionId)
+        val completedCount = exercises.count { it.isCompleted && !it.isSkipped }
+        if (completedCount == 0) return null
+        exercises.filter { !it.isCompleted || it.isSkipped }.forEach { deleteSessionExercise(it) }
         val updated = session.copy(status = "COMPLETED", endAt = completedAt, updatedAt = completedAt)
         updateSession(updated)
         return updated
@@ -245,6 +272,38 @@ interface WorkoutSessionDao {
         updateSession(updated)
         return updated
     }
+
+    /** Discard an unfinished draft without leaving a cancelled historical record. */
+    @Transaction
+    suspend fun deleteDraftSession(sessionId: String): Boolean {
+        val session = getSession(sessionId) ?: return false
+        if (session.status != "ACTIVE" && session.status != "IN_PROGRESS") return false
+        return deleteDraftSessionById(sessionId) > 0
+    }
+
+    @Query("DELETE FROM workout_sessions WHERE sessionId = :sessionId AND status IN ('ACTIVE', 'IN_PROGRESS')")
+    suspend fun deleteDraftSessionById(sessionId: String): Int
+
+    /**
+     * Completed, eligible exercise logs (newest first). Used to resolve previous
+     * actual performance for prefill. Excludes non-completed, skipped, and all
+     * non-COMPLETED session statuses by join/filter.
+     *
+     * Ordering rule: workoutDate is the workout's actual local date (not log-creation
+     * time), so it is the primary key. startAt is a deterministic tie-breaker for
+     * multiple completed sessions on the same date, then sessionId/sortOrder.
+     */
+    @Query(
+        """
+        SELECT se.* FROM session_exercises se
+        INNER JOIN workout_sessions s ON s.sessionId = se.sessionId
+        WHERE s.status = 'COMPLETED'
+          AND se.isCompleted = 1
+          AND se.isSkipped = 0
+        ORDER BY s.workoutDate DESC, s.startAt DESC, s.sessionId DESC, se.sortOrder DESC
+        """,
+    )
+    suspend fun getCompletedExerciseLogs(): List<SessionExerciseEntity>
 }
 
 @Dao

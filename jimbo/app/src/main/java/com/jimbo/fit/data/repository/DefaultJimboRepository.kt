@@ -117,6 +117,9 @@ class DefaultJimboRepository(
     override fun observeCompletedSessions(): Flow<List<WorkoutSession>> =
         sessions.observeCompletedSessions().map { list -> list.map { it.toDomain() } }
 
+    override suspend fun getCompletedExerciseLogs(): List<SessionExercise> =
+        sessions.getCompletedExerciseLogs().map { it.toDomain() }
+
     override suspend fun getSession(sessionId: String): WorkoutSession? =
         sessions.getSession(sessionId)?.toDomain()
 
@@ -130,17 +133,23 @@ class DefaultJimboRepository(
         session: WorkoutSession,
         muscleGroups: List<SessionMuscleGroup>,
         exercises: List<SessionExercise>,
-    ) = sessions.startExerciseLogSession(
-        session.toEntity(),
-        muscleGroups.map { it.toEntity() },
-        exercises.map { it.toEntity() },
+    ) = sessions.startSessionWithDetails(
+        session = session.toEntity(),
+        groups = muscleGroups.map { it.toEntity() },
+        exercises = exercises.map { it.toEntity() },
     )
 
     override suspend fun finishSession(sessionId: String, completedAt: Long): WorkoutSession? =
         sessions.finishSession(sessionId, completedAt)?.toDomain()
 
+    override suspend fun finalizeSession(sessionId: String, completedAt: Long): WorkoutSession? =
+        sessions.finalizeSession(sessionId, completedAt)?.toDomain()
+
     override suspend fun cancelSession(sessionId: String, cancelledAt: Long): WorkoutSession? =
         sessions.cancelSession(sessionId, cancelledAt)?.toDomain()
+
+    override suspend fun deleteDraftSession(sessionId: String): Boolean =
+        sessions.deleteDraftSession(sessionId)
 
     override suspend fun updateSession(session: WorkoutSession) = sessions.updateSession(session.toEntity())
 

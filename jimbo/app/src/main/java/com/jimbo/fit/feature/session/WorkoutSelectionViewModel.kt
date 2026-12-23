@@ -6,13 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.jimbo.fit.app.JimboApp
 import com.jimbo.fit.data.repository.JimboRepository
 import com.jimbo.fit.domain.model.ExerciseType
-import com.jimbo.fit.domain.model.PerformanceCategory
 import com.jimbo.fit.domain.model.PlannedExercise
 import com.jimbo.fit.domain.model.SessionExercise
 import com.jimbo.fit.domain.model.SessionMuscleGroup
 import com.jimbo.fit.domain.model.SessionStatus
 import com.jimbo.fit.domain.model.WorkoutDay
 import com.jimbo.fit.domain.model.WorkoutSession
+import com.jimbo.fit.domain.usecase.WorkoutPrefillResolver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +36,8 @@ data class WorkoutSelectionUiState(
     val error: String? = null,
     val isStarting: Boolean = false,
     val createdSessionId: String? = null,
+    val existingDraft: WorkoutSession? = null,
+    val showReplaceDraftConfirm: Boolean = false,
 )
 
 class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(application) {
@@ -45,6 +47,11 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
     val state: StateFlow<WorkoutSelectionUiState> = _state.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            repository.observeActiveSession().collect { active ->
+                _state.update { it.copy(existingDraft = active) }
+            }
+        }
         viewModelScope.launch {
             repository.observePlans().collect { plans ->
                 val templates = mutableListOf<WorkoutTemplate>()
@@ -86,6 +93,7 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
         }
     }
 
+    /** Replacing an unfinished draft requires explicit user confirmation. */
     fun startWorkout() {
         val current = _state.value
         if (current.isStarting) return
@@ -96,6 +104,10 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
         val chosen = current.templates.filter { it.id in current.selectedIds }
         if (chosen.isEmpty()) {
             _state.update { it.copy(error = "Selected muscle groups are no longer available. Refresh and try again.") }
+            return
+        }
+        if (current.existingDraft != null && !current.showReplaceDraftConfirm) {
+            _state.update { it.copy(showReplaceDraftConfirm = true, error = null) }
             return
         }
         _state.update { it.copy(isStarting = true, error = null) }
@@ -126,10 +138,25 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
                         displayOrder = index,
                     )
                 }
+                // Latest eligible completed logs (COMPLETED sessions only; row completed & not skipped).
+                val previousLogs = repository.getCompletedExerciseLogs()
+                val seenExerciseIds = HashSet<String>()
                 var order = 0
-                val exercises = chosen.flatMap { template ->
-                    template.exercises.sortedBy { it.sortOrder }.map { planned ->
-                        SessionExercise(
+                val exercises = mutableListOf<SessionExercise>()
+                for (template in chosen) {
+                    for (planned in template.exercises.sortedBy { it.sortOrder }) {
+                        val normalizedId = planned.exerciseId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+                        if (normalizedId != null && !seenExerciseIds.add(normalizedId)) {
+                            // Dedupe only when stable exerciseId matches across selected groups.
+                            continue
+                        }
+                        val previous = WorkoutPrefillResolver.findLatestEligibleActualPerformance(
+                            completedEligibleLogs = previousLogs,
+                            exerciseId = planned.exerciseId,
+                            nameSnapshot = planned.nameSnapshot,
+                        )
+                        val resolved = WorkoutPrefillResolver.resolve(previous, planned)
+                        exercises += SessionExercise(
                             sessionExerciseId = UUID.randomUUID().toString(),
                             sessionId = sessionId,
                             exerciseId = planned.exerciseId,
@@ -144,12 +171,12 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
                             plannedExerciseId = planned.plannedExerciseId,
                             sourceDayId = template.day?.dayId,
                             muscleGroupName = template.muscleGroupName,
-                            sets = planned.targetSets.coerceIn(1, 20),
-                            performanceCategory = PerformanceCategory.NORMAL,
-                            targetRepsMin = planned.repMin,
-                            targetRepsMax = planned.repMax,
-                            actualReps = null,
-                            weightLb = planned.targetWeightLb,
+                            sets = resolved.sets,
+                            performanceCategory = resolved.performanceCategory,
+                            targetRepsMin = planned.repMin ?: resolved.reps,
+                            targetRepsMax = planned.repMax ?: resolved.reps,
+                            actualReps = resolved.reps,
+                            weightLb = resolved.weightLb,
                             isCompleted = false,
                             isSkipped = false,
                             createdAt = now,
@@ -170,6 +197,13 @@ class WorkoutSelectionViewModel(application: Application) : AndroidViewModel(app
                 }
             }
         }
+    }
+
+    fun cancelReplaceDraft() = _state.update { it.copy(showReplaceDraftConfirm = false) }
+
+    fun confirmReplaceDraft() {
+        _state.update { it.copy(showReplaceDraftConfirm = true) }
+        startWorkout()
     }
 
     private companion object {

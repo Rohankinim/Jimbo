@@ -40,6 +40,7 @@ import com.jimbo.fit.core.design.JimboColors
 fun WorkoutSelectionScreen(
     onBack: () -> Unit,
     onSessionStarted: (String) -> Unit,
+    onResumeDraft: (String) -> Unit,
 ) {
     val viewModel: WorkoutSelectionViewModel = viewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -56,14 +57,28 @@ fun WorkoutSelectionScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Start workout", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+            Text("Workout log", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = onBack) { Text("Back") }
         }
         Text(
-            "Select one or more muscle groups. Exercises from every selected day are combined into this session.",
+            "Select one or more muscle groups. Your template loads with previous weights/reps when available.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        state.existingDraft?.let { draft ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Unfinished draft in progress", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        listOfNotNull(draft.sessionName, draft.workoutDate).joinToString(" • ").ifBlank { "Saved workout draft" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = { onResumeDraft(draft.sessionId) }) { Text("Resume draft") }
+                }
+            }
+        }
 
         state.templates.groupBy { it.planName }.forEach { (planName, templates) ->
             Text(planName, style = MaterialTheme.typography.titleMedium, color = JimboColors.TextPrimary)
@@ -82,7 +97,7 @@ fun WorkoutSelectionScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(template.muscleGroupName, style = MaterialTheme.typography.titleSmall)
                         val detail = when {
-                            template.isBlank -> "Empty workout - add exercises during the session"
+                            template.isBlank -> "Empty workout - add exercises in the log"
                             else -> "${template.exercises.size} planned exercises"
                         }
                         Text(
@@ -106,6 +121,23 @@ fun WorkoutSelectionScreen(
             }
         }
 
+        if (state.showReplaceDraftConfirm) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Replace unfinished draft?", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Starting a new workout log deletes the current unfinished draft. Completed workout history is not affected.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = viewModel::cancelReplaceDraft) { Text("Keep draft") }
+                        Button(onClick = viewModel::confirmReplaceDraft) { Text("Replace draft") }
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.size(4.dp))
         Button(
             onClick = viewModel::startWorkout,
@@ -113,7 +145,7 @@ fun WorkoutSelectionScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                if (state.isStarting) "Starting..." else "Start workout (${state.selectedIds.size} selected)",
+                if (state.isStarting) "Loading..." else "Open workout log (${state.selectedIds.size} selected)",
             )
         }
     }
